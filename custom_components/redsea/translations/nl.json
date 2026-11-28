@@ -154,6 +154,9 @@
       "unclean_sensor": {
         "name": "Sensor status"
       },
+      "usage_runaway": {
+        "name": "Doorgeslagen doorvoer"
+      },
       "water_level": {
         "name": "Waterniveau"
       },
@@ -552,6 +555,12 @@
       },
       "schedule_length": {
         "name": "Lengte schema"
+      },
+      "usage_alert_threshold": {
+        "name": "Drempel doorvoeralarm"
+      },
+      "usage_alert_window": {
+        "name": "Observatievenster"
       },
       "shortcut_off_delay": {
         "name": "Sneltoets UIT vertraging"
@@ -1286,6 +1295,9 @@
       },
       "today_usage": {
         "name": "Verbruik vandaag"
+      },
+      "recent_usage": {
+        "name": "Recent gebruik"
       },
       "today_volume_usage": {
         "name": "Volumeverbruik vandaag"

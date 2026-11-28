@@ -154,6 +154,9 @@
       "unclean_sensor": {
         "name": "Sensorzustand"
       },
+      "usage_runaway": {
+        "name": "Vorschub außer Kontrolle"
+      },
       "water_level": {
         "name": "Wasserstand"
       },
@@ -552,6 +555,12 @@
       },
       "schedule_length": {
         "name": "Zeitplanlänge"
+      },
+      "usage_alert_threshold": {
+        "name": "Schwelle für Vorschubalarm"
+      },
+      "usage_alert_window": {
+        "name": "Beobachtungsfenster"
       },
       "shortcut_off_delay": {
         "name": "Verknüpfung AUS-Verzögerung"
@@ -1278,6 +1287,9 @@
       },
       "today_usage": {
         "name": "Heutiger Verbrauch"
+      },
+      "recent_usage": {
+        "name": "Kürzlicher Verbrauch"
       },
       "today_volume_usage": {
         "name": "Heutiger Volumenverbrauch"

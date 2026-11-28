@@ -154,6 +154,9 @@
       "unclean_sensor": {
         "name": "Stato sensore"
       },
+      "usage_runaway": {
+        "name": "Avanzamento impazzito"
+      },
       "water_level": {
         "name": "Livello acqua"
       },
@@ -552,6 +555,12 @@
       },
       "schedule_length": {
         "name": "Durata programmazione"
+      },
+      "usage_alert_threshold": {
+        "name": "Soglia di avanzamento"
+      },
+      "usage_alert_window": {
+        "name": "Finestra di osservazione"
       },
       "shortcut_off_delay": {
         "name": "Ritardo spegnimento collegamento rapido"
@@ -1278,6 +1287,9 @@
       },
       "today_usage": {
         "name": "Utilizzo oggi"
+      },
+      "recent_usage": {
+        "name": "Consumo recente"
       },
       "today_volume_usage": {
         "name": "Volume utilizzato oggi"

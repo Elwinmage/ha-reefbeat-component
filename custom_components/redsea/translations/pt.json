@@ -154,6 +154,9 @@
       "unclean_sensor": {
         "name": "Estado do sensor"
       },
+      "usage_runaway": {
+        "name": "Avanço descontrolado"
+      },
       "water_level": {
         "name": "Nível de água"
       },
@@ -552,6 +555,12 @@
       },
       "schedule_length": {
         "name": "Duração do agendamento"
+      },
+      "usage_alert_threshold": {
+        "name": "Limite de avanço"
+      },
+      "usage_alert_window": {
+        "name": "Janela de observação"
       },
       "shortcut_off_delay": {
         "name": "Atraso de desligamento do atalho"
@@ -1278,6 +1287,9 @@
       },
       "today_usage": {
         "name": "Utilização hoje"
+      },
+      "recent_usage": {
+        "name": "Uso recente"
       },
       "today_volume_usage": {
         "name": "Volume utilizado hoje"

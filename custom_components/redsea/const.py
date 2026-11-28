@@ -422,6 +422,28 @@ MAT_STARTED_ROLL_DIAMETER_INTERNAL_NAME: Final[JsonPath] = (
     "$.local.started_roll_diameter"
 )
 
+# Runaway consumption watch of the roll (see mat_usage.py): the odometer the
+# sliding window is measured on, and its two Home Assistant side bounds
+MAT_TOTAL_USAGE_INTERNAL_NAME: Final[JsonPath] = (
+    "$.sources[?(@.name=='/dashboard')].data.total_usage"
+)
+MAT_USAGE_ALERT_THRESHOLD_INTERNAL_NAME: Final[JsonPath] = (
+    "$.local.usage_alert_threshold"
+)
+MAT_USAGE_ALERT_WINDOW_INTERNAL_NAME: Final[JsonPath] = "$.local.usage_alert_window"
+# Mat wound over the window above which the mat is running away, in cm: an
+# auto advance is 0.75 cm at the least, a healthy mat winds a few of them a
+# day. 0 switches the watch off.
+MAT_USAGE_ALERT_THRESHOLD: Final[float] = 5.0
+# Period the window covers, in minutes
+MAT_USAGE_ALERT_WINDOW: Final[int] = 20
+# Drop of the odometer taken for a new roll rather than a rounding of the
+# device, in cm
+MAT_USAGE_RESET_TOLERANCE: Final[float] = 1.0
+# Samples one window keeps at the most (a guard against a very short poll
+# interval, not a functional bound)
+MAT_USAGE_SAMPLES_MAX: Final[int] = 240
+
 MAT_MODEL_INTERNAL_NAME: Final[JsonPath] = (
     "$.sources[?(@.name=='/configuration')].data.model"
 )

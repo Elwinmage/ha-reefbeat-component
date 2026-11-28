@@ -2,6 +2,22 @@
 
 ## MODIFICATIONS
 
+### ReefMat: the alarm of a roller running away
+
+- A mat winding far more than usual is rarely a dirty mat: the roller is
+  chasing water it cannot drain — a clogged activated carbon bag under the
+  roll, a blocked return. The device sees only the water rising above the mat
+  and keeps advancing, and a whole roll can go in a few hours.
+- A new **Runaway Consumption** problem sensor goes on as soon as more than
+  **Runaway Threshold** cm (5 by default) have been wound over the last
+  **Runaway Window** minutes (20 by default), both editable per mat. The
+  **Recent Usage** sensor is what that window measured, and both carry the
+  measurement in their attributes (`recent_usage`, `window_minutes`,
+  `measured_span_minutes`, `samples`, `threshold`).
+- Being a problem sensor, it joins the common alarm of the reef card and is
+  notified like any other alarm. The window is kept in memory and starts again
+  on a restart, on a new roll, or after a device that stopped answering.
+
 ### ReefRun: the skimmer saying it regulates itself
 
 - A new **Auto regulation** sensor (a problem sensor, one per skimmer pump) is

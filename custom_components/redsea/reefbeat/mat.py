@@ -16,6 +16,8 @@ from ..const import (
     MAT_MIN_ROLL_DIAMETER,
     MAT_ROLL_THICKNESS,
     MAT_STARTED_ROLL_DIAMETER_INTERNAL_NAME,
+    MAT_USAGE_ALERT_THRESHOLD,
+    MAT_USAGE_ALERT_WINDOW,
 )
 from .api import ReefBeatAPI
 
@@ -39,7 +41,8 @@ class ReefMatAPI(ReefBeatAPI):
         """Initialize the ReefMat API wrapper.
 
         Ensures the configuration source exists and that local state contains
-        a default for the started roll diameter.
+        defaults for the started roll diameter and for the bounds of the
+        runaway consumption watch.
         """
         super().__init__(ip, live_config_update, session)
 
@@ -57,6 +60,11 @@ class ReefMatAPI(ReefBeatAPI):
 
         local = cast(dict[str, Any], local_any)
         local.setdefault("started_roll_diameter", MAT_MIN_ROLL_DIAMETER)
+        # Bounds of the runaway consumption watch (see mat_usage.py): they
+        # have no device endpoint, the number entities restore the user's
+        # own values over these defaults.
+        local.setdefault("usage_alert_threshold", MAT_USAGE_ALERT_THRESHOLD)
+        local.setdefault("usage_alert_window", MAT_USAGE_ALERT_WINDOW)
 
     @staticmethod
     def _as_float(value: Any, default: float) -> float:

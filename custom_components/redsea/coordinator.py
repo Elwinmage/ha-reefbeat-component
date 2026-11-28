@@ -83,6 +83,11 @@ from .const import (
     LIGHTS_G2_DEFAULTS,
     LIGHTS_G2_LIBRARY,
     LIGHTS_LIBRARY,
+    MAT_TOTAL_USAGE_INTERNAL_NAME,
+    MAT_USAGE_ALERT_THRESHOLD,
+    MAT_USAGE_ALERT_THRESHOLD_INTERNAL_NAME,
+    MAT_USAGE_ALERT_WINDOW,
+    MAT_USAGE_ALERT_WINDOW_INTERNAL_NAME,
     PROBE_REFRESH_DELAY,
     REFRESH_DEVICE_DELAY,
     RUN_AUTO_REGULATION_DEADBAND,
@@ -125,6 +130,7 @@ from .maintenance import (
     MaintenanceStore,
     probe_sub_id,
 )
+from .mat_usage import MatUsageWatch
 from .probe_entities import ato_port_entity_port
 from .reefbeat import (
     ReefATOAPI,
@@ -1785,10 +1791,72 @@ class ReefMatCoordinator(ReefBeatCloudLinkedCoordinator):
         """Initialize the ReefMat coordinator and its API."""
         super().__init__(hass, entry)
         self.my_api = ReefMatAPI(self._ip, self._live_config_update, self._session)
+        # Runaway consumption watch, fed by every poll (see mat_usage.py)
+        self.usage_watch = MatUsageWatch()
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        """Fetch fresh data, then feed the runaway consumption watch."""
+        res = await super()._async_update_data()
+        self.usage_watch.record(
+            self.get_data(MAT_TOTAL_USAGE_INTERNAL_NAME, True),
+            self.usage_alert_window,
+        )
+        return res
 
     async def new_roll(self) -> None:
         """Start a new roll on the device."""
         await self.my_api.new_roll()
+        # The odometer restarts: the window of the old roll says nothing
+        # about the new one.
+        self.usage_watch.reset()
+
+    @property
+    def usage_alert_window(self) -> float:
+        """Period the runaway watch looks at, in minutes."""
+        value = self.get_data(MAT_USAGE_ALERT_WINDOW_INTERNAL_NAME, True)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return float(MAT_USAGE_ALERT_WINDOW)
+        return max(float(value), 1.0)  # a window of 0 would measure nothing
+
+    @property
+    def usage_alert_threshold(self) -> float:
+        """Mat wound over the window that raises the alarm, in cm (0: off)."""
+        value = self.get_data(MAT_USAGE_ALERT_THRESHOLD_INTERNAL_NAME, True)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return float(MAT_USAGE_ALERT_THRESHOLD)
+        return max(float(value), 0.0)
+
+    @property
+    def recent_usage(self) -> float | None:
+        """Mat wound over the window, in cm (None while it is not filled)."""
+        window = self.usage_watch.window
+        return None if window is None else window.usage
+
+    @property
+    def usage_runaway(self) -> bool | None:
+        """True while the mat winds more than the threshold over the window.
+
+        None while the window holds less than two readings: just after a
+        start, a new roll or a device that came back, nothing is measured
+        yet. Off when the watch is switched off (threshold at 0).
+        """
+        threshold = self.usage_alert_threshold
+        if threshold <= 0:
+            return False
+        usage = self.recent_usage
+        return None if usage is None else usage >= threshold
+
+    @property
+    def usage_alert_attributes(self) -> dict[str, Any]:
+        """What the runaway watch measured, for its entities and the card."""
+        window = self.usage_watch.window
+        return {
+            "recent_usage": None if window is None else window.usage,
+            "window_minutes": self.usage_alert_window,
+            "measured_span_minutes": None if window is None else window.span,
+            "samples": 0 if window is None else window.samples,
+            "threshold": self.usage_alert_threshold,
+        }
 
 
 # REEFDOSE

@@ -59,6 +59,8 @@ from .const import (
     MAT_CUSTOM_ADVANCE_VALUE_INTERNAL_NAME,
     MAT_MIN_ROLL_DIAMETER,
     MAT_STARTED_ROLL_DIAMETER_INTERNAL_NAME,
+    MAT_USAGE_ALERT_THRESHOLD_INTERNAL_NAME,
+    MAT_USAGE_ALERT_WINDOW_INTERNAL_NAME,
     PROBE_RANGE_BOUNDS,
     WAVE_SHORTCUT_OFF_DELAY,
 )
@@ -359,6 +361,32 @@ MAT_NUMBERS: tuple[ReefBeatNumberEntityDescription, ...] = (
         native_step=0.1,
         value_name=MAT_STARTED_ROLL_DIAMETER_INTERNAL_NAME,
         icon="mdi:arrow-expand-right",
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # Bounds of the runaway consumption watch (see mat_usage.py): Home
+    # Assistant side, nothing is pushed to the device.
+    ReefBeatNumberEntityDescription(
+        key="usage_alert_threshold",
+        translation_key="usage_alert_threshold",
+        native_unit_of_measurement=UnitOfLength.CENTIMETERS,
+        device_class=NumberDeviceClass.DISTANCE,
+        native_min_value=0,
+        native_max_value=100,
+        native_step=0.5,
+        value_name=MAT_USAGE_ALERT_THRESHOLD_INTERNAL_NAME,
+        icon="mdi:speedometer",
+        entity_category=EntityCategory.CONFIG,
+    ),
+    ReefBeatNumberEntityDescription(
+        key="usage_alert_window",
+        translation_key="usage_alert_window",
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        # Two polls at the least: the window is measured between readings
+        native_min_value=10,
+        native_max_value=180,
+        native_step=5,
+        value_name=MAT_USAGE_ALERT_WINDOW_INTERNAL_NAME,
+        icon="mdi:timer-outline",
         entity_category=EntityCategory.CONFIG,
     ),
     ReefBeatNumberEntityDescription(

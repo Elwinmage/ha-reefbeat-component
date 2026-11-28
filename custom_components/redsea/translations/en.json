@@ -154,6 +154,9 @@
       "unclean_sensor": {
         "name": "Sensor State"
       },
+      "usage_runaway": {
+        "name": "Runaway Consumption"
+      },
       "water_level": {
         "name": "Water level"
       },
@@ -552,6 +555,12 @@
       },
       "schedule_length": {
         "name": "Schedule Length"
+      },
+      "usage_alert_threshold": {
+        "name": "Runaway Threshold"
+      },
+      "usage_alert_window": {
+        "name": "Runaway Window"
       },
       "shortcut_off_delay": {
         "name": "Shortcut OFF delay"
@@ -1286,6 +1295,9 @@
       },
       "today_usage": {
         "name": "Today Usage"
+      },
+      "recent_usage": {
+        "name": "Recent Usage"
       },
       "today_volume_usage": {
         "name": "Today volume usage"

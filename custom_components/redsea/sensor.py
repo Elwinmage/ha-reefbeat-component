@@ -714,6 +714,21 @@ MAT_SENSORS: tuple[ReefBeatSensorEntityDescription, ...] = (
         icon="mdi:paper-roll",
         suggested_display_precision=2,
     ),
+    # Runaway consumption watch: what the sliding window measured (cm wound
+    # over the last `usage_alert_window` minutes). See mat_usage.py.
+    ReefBeatSensorEntityDescription(
+        key="recent_usage",
+        translation_key="recent_usage",
+        native_unit_of_measurement=UnitOfLength.CENTIMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda device: cast(ReefMatCoordinator, device).recent_usage,
+        attributes_fn=lambda device: (
+            cast(ReefMatCoordinator, device).usage_alert_attributes
+        ),
+        icon="mdi:speedometer",
+        suggested_display_precision=2,
+    ),
     ReefBeatSensorEntityDescription(
         key="remaining_length",
         translation_key="remaining_length",

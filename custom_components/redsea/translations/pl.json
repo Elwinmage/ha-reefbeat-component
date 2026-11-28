@@ -154,6 +154,9 @@
       "unclean_sensor": {
         "name": "Stan czujnika"
       },
+      "usage_runaway": {
+        "name": "Niekontrolowane przewijanie"
+      },
       "water_level": {
         "name": "Poziom wody"
       },
@@ -552,6 +555,12 @@
       },
       "schedule_length": {
         "name": "Długość harmonogramu"
+      },
+      "usage_alert_threshold": {
+        "name": "Próg alarmu przewijania"
+      },
+      "usage_alert_window": {
+        "name": "Okno obserwacji"
       },
       "shortcut_off_delay": {
         "name": "Opóźnienie wyłączenia skrótu"
@@ -1278,6 +1287,9 @@
       },
       "today_usage": {
         "name": "Dzisiejsze zużycie"
+      },
+      "recent_usage": {
+        "name": "Ostatnie zużycie"
       },
       "today_volume_usage": {
         "name": "Dzisiejsze zużycie objętości"

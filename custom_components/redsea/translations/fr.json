@@ -153,6 +153,9 @@
       "unclean_sensor": {
         "name": "Etat du capteur"
       },
+      "usage_runaway": {
+        "name": "Déroulage emballé"
+      },
       "water_level": {
         "name": "Niveau d'eau"
       },
@@ -551,6 +554,12 @@
       },
       "schedule_length": {
         "name": "Longueur d'avance programmé"
+      },
+      "usage_alert_threshold": {
+        "name": "Seuil d'emballement"
+      },
+      "usage_alert_window": {
+        "name": "Fenêtre de surveillance"
       },
       "shortcut_off_delay": {
         "name": "Temporisation de reprise d'actions"
@@ -1284,6 +1293,9 @@
       },
       "today_usage": {
         "name": "Usage du jour"
+      },
+      "recent_usage": {
+        "name": "Usage récent"
       },
       "today_volume_usage": {
         "name": "Volume utilisé aujourd'hui"

@@ -181,6 +181,19 @@ MAT_SENSORS: tuple[ReefBeatBinarySensorEntityDescription[ReefBeatCoordinator], .
         ),
         icon="mdi:liquid-spot",
     ),
+    # Runaway consumption watch: a mat winding far more than usual is the
+    # roller chasing a clog it cannot clear (activated carbon, return, sock).
+    # See mat_usage.py.
+    ReefBeatBinarySensorEntityDescription(
+        key="usage_runaway",
+        translation_key="usage_runaway",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda device: cast(ReefMatCoordinator, device).usage_runaway,
+        attributes_fn=lambda device: (
+            cast(ReefMatCoordinator, device).usage_alert_attributes
+        ),
+        icon="mdi:fast-forward-outline",
+    ),
     ReefBeatBinarySensorEntityDescription(
         key="is_ec_sensor_connected",
         translation_key="is_ec_sensor_connected",
