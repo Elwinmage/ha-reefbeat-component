@@ -104,6 +104,7 @@ Obowiązkowe jest tylko pierwsze pole:
 | **Opóźnienie kalibracji sond (RSRUN)** | Sondy pełnego kubka i nadmiernego odpieniania w odpieniaczach ReefRun. |
 | **Komunikat alarmowy urządzenia** | Przekazuje komunikaty wysyłane przez same urządzenia. |
 | **Niski poziom baterii** / **Urządzenie nieosiągalne** | Bez niespodzianek. |
+| **Niekontrolowane przewijanie (RSMAT)** | Ostrzega, gdy ReefMat przewija w oknie obserwacji więcej maty, niż pozwala jego próg. Komunikat niesie przewinięte centymetry i okno: zanim zaczniesz podejrzewać matę, sprawdź, co zatrzymuje wodę pod rolką. |
 
 Każdą sekcję można wyłączyć niezależnie i każda ma własną **listę wykluczeń**:
 testowane urządzenie nie zasypie cię alertami, podczas gdy pozostałe są nadal

@@ -108,6 +108,7 @@ Apenas o primeiro campo é obrigatório:
 | **Atraso de calibração das sondas (RSRUN)** | Sondas de copo cheio e de sobre-escumação dos escumadores ReefRun. |
 | **Mensagem de alerta do aparelho** | Retransmite as mensagens de alerta enviadas pelos próprios aparelhos. |
 | **Bateria fraca** / **Aparelho inacessível** | Sem surpresas. |
+| **Avanço descontrolado (RSMAT)** | Avisa quando um ReefMat avança mais manta na janela de observação do que o seu limite permite. A mensagem leva os centímetros avançados e a janela: antes de suspeitar da manta, veja o que retém a água sob o rolo. |
 
 Cada secção pode ser desativada de forma independente e tem a sua própria
 **lista de exclusão**: um aparelho em testes não o inunda de alertas enquanto os

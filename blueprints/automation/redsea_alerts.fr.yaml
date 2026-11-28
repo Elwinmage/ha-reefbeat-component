@@ -1,7 +1,10 @@
 # Version française de redsea_alerts.en.yaml (structure identique).
 #
-# Version: 0.2.6
+# Version: 0.3.1
 # Changelog:
+#   0.3.1 - Nouvelle condition : déroulage emballé du RSMAT (binary_sensor
+#           portant le rôle `usage_runaway`). Le message porte les
+#           centimètres déroulés et la fenêtre sur laquelle ils l'ont été.
 #   0.2.6 - Vérification des délais d'étalonnage des capteurs : pour RSRUN
 #           skimmers, si des entités number.* suivent les intervalles
 #           fullcup/overskimming, vérifie si now > last_calibration + interval_weeks
@@ -26,9 +29,9 @@
 #   0.1.0 - Version initiale.
 
 blueprint:
-  name: Surveillance ReefBeat (redsea) — v0.3.0
+  name: Surveillance ReefBeat (redsea) — v0.3.1
   description: >
-    **Version 0.3.0** — Notifications pour les appareils ReefBeat de l'intégration
+    **Version 0.3.1** — Notifications pour les appareils ReefBeat de l'intégration
     `redsea`.
 
 
@@ -51,6 +54,8 @@ blueprint:
     - Message d'alerte reçu
 
     - Batterie faible (RSLED, RSDOSE, RSRUN)
+
+    - Déroulage emballé (RSMAT)
 
 
     **Sorti en 0.3.0 :** les entretiens en retard et les appareils
@@ -216,6 +221,29 @@ blueprint:
               integration: redsea
               multiple: true
 
+    usage_runaway_section:
+      name: Déroulage emballé (RSMAT)
+      icon: mdi:fast-forward-outline
+      input:
+        notify_usage_runaway:
+          name: Activer
+          description: >
+            Le tapis déroule bien plus que d'habitude : le rouleau court après
+            une eau qu'il n'arrive pas à évacuer (sac de charbon actif colmaté
+            sous le rouleau, retour bouché, chaussette à côté). Nécessite le
+            capteur `Déroulage emballé` de l'intégration, dont le seuil et la
+            fenêtre se règlent sur le RSMAT lui-même.
+          default: true
+          selector: {boolean: {}}
+        usage_runaway_exclude:
+          name: Exclure ces appareils
+          description: Pas de notification « emballement » pour ces appareils.
+          default: []
+          selector:
+            device:
+              integration: redsea
+              multiple: true
+
 trigger:
   - platform: time_pattern
     minutes: "/5"
@@ -227,6 +255,7 @@ variables:
   notify_rsdose_calibration: !input notify_rsdose_calibration
   notify_alert_message: !input notify_alert_message
   notify_battery: !input notify_battery
+  notify_usage_runaway: !input notify_usage_runaway
   notify_devices: !input notify_devices
   notify_channel: !input notify_channel
   mode_exclude: !input mode_exclude
@@ -235,17 +264,20 @@ variables:
   rsdose_calib_exclude: !input rsdose_calib_exclude
   alert_message_exclude: !input alert_message_exclude
   battery_exclude: !input battery_exclude
+  usage_runaway_exclude: !input usage_runaway_exclude
   # (calibration_max_days removed - each device now has its own interval)
   # Préfixes de rôle ReefBeat (standards)
   role_mode: "mode"
   role_alert_message: "alert_message"
   role_battery: "battery"
+  role_usage_runaway: "usage_runaway"
   role_calibration: "last_calibration"
   roles_calibration: "last_calibration,skim_last_calibration,cup_last_calibration"
   # Fallbacks de suffixes d'entité (EN/FR) pour instances sans rôle
   mode_suffixes: "_mode"
   alert_message_suffixes: "_alerte_message,_alert_message"
   battery_suffixes: "_batterie_faible,_low_battery"
+  usage_runaway_suffixes: "_deroulage_emballe,_runaway_consumption"
   calibration_suffixes: "_derniere_calibration,_ecumage,_gobelet,_last_calibration,_skim_last_calibration,_cup_last_calibration"
 
 action:
@@ -413,6 +445,31 @@ action:
                 'device': dname,
                 'model': model,
                 'message': 'Batterie faible',
+              }] -%}
+            {%- endif -%}
+
+            {#- Déroulage emballé : binary_sensor portant le rôle
+                usage_runaway, état "on" = plus de tapis déroulé sur la
+                fenêtre de surveillance que son seuil ne l'autorise. -#}
+            {%- if notify_usage_runaway
+                   and e.startswith('binary_sensor.')
+                   and s == 'on'
+                   and role_or_suffix(e, role_usage_runaway, usage_runaway_suffixes) | trim == 'True'
+                   and is_excluded(d, usage_runaway_exclude) | trim != 'True' -%}
+              {%- set wound = state_attr(e, 'recent_usage') -%}
+              {%- set span = state_attr(e, 'window_minutes') -%}
+              {%- if wound is number and span is number -%}
+                {%- set detail = ' : ' ~ (wound | round(1)) ~ ' cm en ' ~ (span | round(0) | int) ~ ' min' -%}
+              {%- else -%}
+                {%- set detail = '' -%}
+              {%- endif -%}
+              {%- set ns.items = ns.items + [{
+                'type': 'usage_runaway',
+                'device': dname,
+                'model': model,
+                'message': 'Déroulage emballé' ~ detail
+                           ~ ' — vérifiez ce qui retient l\'eau sous le rouleau'
+                           ~ ' (charbon actif, retour bouché)',
               }] -%}
             {%- endif -%}
 

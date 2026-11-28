@@ -1,7 +1,10 @@
 # English version of redsea_alerts.fr.yaml (kept structurally identical).
 #
-# Version: 0.2.6
+# Version: 0.3.1
 # Changelog:
+#   0.3.1 - New condition: RSMAT roller running away (a binary sensor with
+#           the `usage_runaway` role). The message carries the centimetres
+#           wound and the window they were wound over.
 #   0.2.6 - New sensor calibration delay checking: for RSRUN skimmers, if
 #           number.* entities tracking fullcup/overskimming calibration
 #           intervals are present, check if now > last_calibration + interval_weeks
@@ -32,9 +35,9 @@
 #   0.1.0 - Initial release.
 
 blueprint:
-  name: ReefBeat watch (redsea) — v0.3.0
+  name: ReefBeat watch (redsea) — v0.3.1
   description: >
-    **Version 0.3.0** — Notifications for ReefBeat devices of the `redsea`
+    **Version 0.3.1** — Notifications for ReefBeat devices of the `redsea`
     integration.
 
 
@@ -56,6 +59,8 @@ blueprint:
     - Alert message received
 
     - Low battery (RSLED, RSDOSE, RSRUN)
+
+    - Roller running away (RSMAT)
 
 
     **Moved out in 0.3.0:** overdue maintenance and unreachable devices are
@@ -220,6 +225,29 @@ blueprint:
               integration: redsea
               multiple: true
 
+    usage_runaway_section:
+      name: Roller running away (RSMAT)
+      icon: mdi:fast-forward-outline
+      input:
+        notify_usage_runaway:
+          name: Enable
+          description: >
+            The mat winds far more than usual: the roller is chasing water it
+            cannot drain (a clogged activated carbon bag under the roll, a
+            blocked return, a sock next to it). Requires the
+            `Runaway Consumption` sensor of the integration, whose threshold
+            and window are set on the RSMAT itself.
+          default: true
+          selector: {boolean: {}}
+        usage_runaway_exclude:
+          name: Exclude these devices
+          description: No "runaway" notification for these devices.
+          default: []
+          selector:
+            device:
+              integration: redsea
+              multiple: true
+
 trigger:
   - platform: time_pattern
     minutes: "/5"
@@ -231,6 +259,7 @@ variables:
   notify_rsdose_calibration: !input notify_rsdose_calibration
   notify_alert_message: !input notify_alert_message
   notify_battery: !input notify_battery
+  notify_usage_runaway: !input notify_usage_runaway
   notify_devices: !input notify_devices
   notify_channel: !input notify_channel
   mode_exclude: !input mode_exclude
@@ -239,16 +268,19 @@ variables:
   rsdose_calib_exclude: !input rsdose_calib_exclude
   alert_message_exclude: !input alert_message_exclude
   battery_exclude: !input battery_exclude
+  usage_runaway_exclude: !input usage_runaway_exclude
   # ReefBeat role prefixes (standard)
   role_mode: "mode"
   role_alert_message: "alert_message"
   role_battery: "battery"
+  role_usage_runaway: "usage_runaway"
   role_calibration: "last_calibration"
   roles_calibration: "last_calibration,skim_last_calibration,cup_last_calibration"
   # Entity suffix fallbacks (EN/FR) for role-less intances
   mode_suffixes: "_mode"
   alert_message_suffixes: "_alerte_message,_alert_message"
   battery_suffixes: "_batterie_faible,_low_battery"
+  usage_runaway_suffixes: "_deroulage_emballe,_runaway_consumption"
   calibration_suffixes: "_derniere_calibration,_ecumage,_gobelet,_last_calibration,_skim_last_calibration,_cup_last_calibration"
 
 action:
@@ -419,6 +451,31 @@ action:
                 'device': dname,
                 'model': model,
                 'message': 'Low battery',
+              }] -%}
+            {%- endif -%}
+
+            {#- Roller running away: binary_sensor with the usage_runaway
+                role, state "on" = more mat wound over the window of the
+                watch than its threshold allows. -#}
+            {%- if notify_usage_runaway
+                   and e.startswith('binary_sensor.')
+                   and s == 'on'
+                   and role_or_suffix(e, role_usage_runaway, usage_runaway_suffixes) | trim == 'True'
+                   and is_excluded(d, usage_runaway_exclude) | trim != 'True' -%}
+              {%- set wound = state_attr(e, 'recent_usage') -%}
+              {%- set span = state_attr(e, 'window_minutes') -%}
+              {%- if wound is number and span is number -%}
+                {%- set detail = ': ' ~ (wound | round(1)) ~ ' cm in ' ~ (span | round(0) | int) ~ ' min' -%}
+              {%- else -%}
+                {%- set detail = '' -%}
+              {%- endif -%}
+              {%- set ns.items = ns.items + [{
+                'type': 'usage_runaway',
+                'device': dname,
+                'model': model,
+                'message': 'Roller running away' ~ detail
+                           ~ ' — check what holds the water back under the roll'
+                           ~ ' (activated carbon, blocked return)',
               }] -%}
             {%- endif -%}
 

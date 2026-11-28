@@ -109,6 +109,7 @@ Solo il primo campo è obbligatorio:
 | **Ritardo di calibrazione delle sonde (RSRUN)** | Sonde di bicchiere pieno e di sovra-schiumazione degli schiumatoi ReefRun. |
 | **Messaggio di avviso dell'apparecchio** | Inoltra i messaggi di avviso emessi dagli apparecchi stessi. |
 | **Batteria scarica** / **Apparecchio irraggiungibile** | Senza sorprese. |
+| **Avanzamento impazzito (RSMAT)** | Avvisa quando un ReefMat svolge più tappeto nella finestra di osservazione di quanto la soglia consenta. Il messaggio porta i centimetri svolti e la finestra: prima di sospettare del tappeto, guarda cosa trattiene l'acqua sotto il rotolo. |
 
 Ogni sezione si disattiva in modo indipendente e ha una propria **lista di
 esclusione**: un apparecchio in prova non ti sommerge di avvisi mentre gli altri

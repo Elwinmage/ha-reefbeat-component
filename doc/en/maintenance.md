@@ -105,6 +105,7 @@ Only the first field is mandatory:
 | **Sensor calibration delay (RSRUN)** | Full-cup and overskimming sensors of the ReefRun skimmers. |
 | **Device alert message** | Relays the alert messages sent by the devices themselves. |
 | **Low battery** / **Device unreachable** | Self-explanatory. |
+| **Roller running away (RSMAT)** | Alerts when a ReefMat winds more mat over the watch window than its threshold allows. The message carries the centimetres wound and the window: before suspecting the mat, look at what holds the water back under the roll. |
 
 Every section can be turned off independently and has its own **exclusion list**,
 so a device under test does not spam you while the others stay monitored. The

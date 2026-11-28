@@ -108,6 +108,7 @@ Seul le premier champ est obligatoire :
 | **Délai de calibration des sondes (RSRUN)** | Sondes de coupelle pleine et de sur-écumage des écumeurs ReefRun. |
 | **Message d'alerte de l'appareil** | Relaie les messages d'alerte émis par les appareils eux-mêmes. |
 | **Batterie faible** / **Appareil injoignable** | Sans surprise. |
+| **Déroulage emballé (RSMAT)** | Alerte quand un ReefMat déroule plus de tapis sur la fenêtre de surveillance que son seuil ne l'autorise. Le message porte les centimètres déroulés et la fenêtre : avant de soupçonner le tapis, regardez ce qui retient l'eau sous le rouleau. |
 
 Chaque section se désactive indépendamment et dispose de sa propre **liste
 d'exclusion** : un appareil en cours de test ne vous inonde pas d'alertes

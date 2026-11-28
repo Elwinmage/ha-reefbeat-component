@@ -110,6 +110,7 @@ Nur das erste Feld ist Pflicht:
 | **Verzögerung der Sondenkalibrierung (RSRUN)** | Sonden für vollen Becher und Überschäumen der ReefRun-Abschäumer. |
 | **Alarmmeldung des Geräts** | Leitet die von den Geräten selbst gesendeten Alarmmeldungen weiter. |
 | **Schwache Batterie** / **Gerät nicht erreichbar** | Ohne Überraschungen. |
+| **Vorschub außer Kontrolle (RSMAT)** | Warnt, wenn ein ReefMat über das Beobachtungsfenster mehr Matte abwickelt, als seine Schwelle erlaubt. Die Meldung trägt die abgewickelten Zentimeter und das Fenster: bevor Sie die Matte verdächtigen, schauen Sie, was das Wasser unter der Rolle zurückhält. |
 
 Jeder Abschnitt lässt sich einzeln abschalten und hat eine eigene
 **Ausschlussliste**: ein Gerät im Test überflutet dich nicht mit Meldungen,

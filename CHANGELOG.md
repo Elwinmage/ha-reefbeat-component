@@ -17,6 +17,10 @@
 - Being a problem sensor, it joins the common alarm of the reef card and is
   notified like any other alarm. The window is kept in memory and starts again
   on a restart, on a new roll, or after a device that stopped answering.
+- The `redsea_alerts` blueprint gains its own section for it (v0.3.1, both
+  languages): a toggle, an exclusion list, and a message carrying the
+  centimetres wound and the window they were wound over. Being a problem
+  sensor, the alarm also joins the common alarm of the reef card on its own.
 
 ### ReefRun: the skimmer saying it regulates itself
 
