@@ -149,12 +149,22 @@ async def test_history_of_nothing(hass: HomeAssistant, hass_storage: Any) -> Non
 # -- in the manager ----------------------------------------------------------------------
 
 
+# The dosing-logs fired below (LOG) are the ones captured during the spy run
+# of 2026-10-30: their dates are fixed. The history keeps a dose for
+# DOSE_HISTORY_DAYS only, so with the default retention these logs would be
+# pruned as soon as the tests run more than 30 days after the capture. Keep
+# them whatever the day the tests run on; the pruning itself is covered by
+# test_history_retention.
+KEEP_FOREVER_DAYS = 36500
+
+
 def _dosing(hass: HomeAssistant) -> tuple[Any, Any]:
     poseidon, coordinator = _poseidon(
         hass, {const.CONF_DEVICE_STRATEGIES: {HWID: const.STRATEGY_SPY}}
     )
     poseidon.keystore.devices[HWID].type = "reef-dosing"
     poseidon._apply_polling()
+    poseidon.doses.days = KEEP_FOREVER_DAYS
     cast(Any, coordinator.my_api).data["sources"] = _dosing_sources().my_api.data[
         "sources"
     ]
