@@ -1,5 +1,7 @@
 # Red Sea (dispositivos ReefBeat) 🐠
 > Parte del **[Ecosistema ReefTech Project](https://elwinmage.github.io/reeftank/es.html)**
+>
+> <a href="https://elwinmage.github.io/elwintech/es/"><img src="https://raw.githubusercontent.com/Elwinmage/elwintech/main/assets/icones/ha-house-view-component.webp" height="24" align="absmiddle" alt="ElwinTech" /></a> ReefTech es la parte de acuario de [**ElwinTech**](https://elwinmage.github.io/elwintech/es/) — toda la casa en Home Assistant, con su vista 3D animada.
 <p align="center">
   <img src="../../icon.png" width="50%"/>
 </p>
