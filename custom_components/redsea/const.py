@@ -816,3 +816,9 @@ EC_UNIT_DEFAULT_RANGES: Final[dict[str, list[float]]] = {
     "ppt": [30, 32, 36, 40],
     "sg": [1.020, 1.023, 1.026, 1.028],  # estimated — please verify
 }
+
+# Repositories whose blueprints, imported by URL, are kept up to date
+BLUEPRINT_SOURCES: Final[tuple[str, ...]] = (
+    "ha-reefbeat-component",
+    "ha-reef-blueprints",
+)

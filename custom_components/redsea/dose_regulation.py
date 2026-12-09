@@ -48,7 +48,15 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from typing import Any, Final, cast
 
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
@@ -64,6 +72,30 @@ from .catalog_tables import (
     test_value,
 )
 from .const import DOMAIN
+from .regulation_core import (  # noqa: F401 - part of this module's API
+    CONSUMPTION_INTERVALS,
+    MIN_INTERVAL_DAYS,
+    PROPOSAL_DEADBAND,
+    RECENCY_DECAY,
+    REEFTANK_SOURCE,
+    SUSPECT_FACTOR,
+    Measurement,
+    Proposal,
+    confirmation,
+    dosed_between,
+    effect_per_ml,
+    estimate_consumption,
+    follow_reeftank,
+    is_suspect,
+    listed_tests,
+    load_series,
+    parse_dt,
+    proposal_worth_it,
+    propose_dose,
+    reeftank_linked,
+)
+from .regulation_core import as_dict as _as_dict
+from .regulation_core import as_list as _as_list
 from .supplements import supplement_potency, supplement_regulated
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,18 +135,8 @@ MODES: Final[list[str]] = ["off", "assisted", "brine"]
 
 # Days of dosed volumes and measurements kept in the store
 HISTORY_DAYS: Final[int] = 180
-# Measurements used to estimate the consumption (most recent intervals)
-CONSUMPTION_INTERVALS: Final[int] = 5
-# Weight of an interval relative to the next, more recent, one
-RECENCY_DECAY: Final[float] = 0.7
-# A measurement this many tolerances away from the prediction is suspect
-SUSPECT_FACTOR: Final[float] = 3.0
-# Shortest interval between two measurements used for an estimate (days)
-MIN_INTERVAL_DAYS: Final[float] = 0.5
 # Largest daily dose the doser accepts (mL), see number.py daily_dose
 MAX_DAILY_DOSE_ML: Final[float] = 300.0
-# A proposal this close (relative) to the current dose is not worth applying
-PROPOSAL_DEADBAND: Final[float] = 0.05
 
 # Brine: seawater density used to turn a salinity (g/kg) into grams of salt
 SEAWATER_DENSITY: Final[float] = 1.025
@@ -159,6 +181,7 @@ STATUSES: Final[list[str]] = [
     "waiting_data",
     "in_range",
     "proposal",
+    "dose_confirmed",
     "retest_suggested",
     "regulating",
     "too_salty",
@@ -175,14 +198,11 @@ ALARMS: Final[list[str]] = [
 ]
 
 
-def _as_dict(value: Any) -> dict[str, Any] | None:
-    """The value as a JSON object, None if it is not one."""
-    return cast(dict[str, Any], value) if isinstance(value, dict) else None
-
-
-def _as_list(value: Any) -> list[Any]:
-    """The value as a JSON array, empty if it is not one."""
-    return cast(list[Any], value) if isinstance(value, list) else []
+@callback
+def _is_chemistry_change(event_data: EventStateChangedData) -> bool:
+    """A state change of a reeftank chemistry sensor (``reef_parameter``)."""
+    new_state = event_data["new_state"]
+    return new_state is not None and "reef_parameter" in new_state.attributes
 
 
 def _pair(value: Any) -> tuple[float, float] | None:
@@ -441,41 +461,6 @@ def salinity_unit_supported(unit: str | None) -> bool:
 # =============================================================================
 
 
-def dosed_between(
-    start: datetime,
-    end: datetime,
-    daily: dict[str, float],
-    fallback_ml: float,
-    now: datetime,
-) -> float:
-    """Volume (mL) dosed between two instants.
-
-    ``daily`` maps ISO dates to the volume dosed that day; a day missing
-    from it counts ``fallback_ml`` (the daily dose then set). Each day is
-    taken in proportion of the part of it inside the interval. The doser's
-    volume of the current day is partial: it is spread over the elapsed
-    part of the day only.
-    """
-    if end <= start:
-        return 0.0
-    tz = start.tzinfo
-    total = 0.0
-    day = start.date()
-    while day <= end.date():
-        day_start = datetime.combine(day, datetime.min.time(), tz)
-        day_end = day_start + timedelta(days=1)
-        span = day_end - day_start
-        logged = daily.get(day.isoformat())
-        if logged is not None and day == now.date():
-            span = max(now - day_start, timedelta(seconds=1))
-        overlap = min(end, day_end) - max(start, day_start)
-        if overlap.total_seconds() > 0:
-            volume = fallback_ml if logged is None else logged
-            total += volume * min(overlap / span, 1.0)
-        day += timedelta(days=1)
-    return total
-
-
 def cloud_volume_l(aquarium: dict[str, Any]) -> float | None:
     """Net water volume (L) of a ReefBeat cloud aquarium, else its gross
     volume; converted when the account counts in gallons."""
@@ -488,167 +473,19 @@ def cloud_volume_l(aquarium: dict[str, Any]) -> float | None:
     return None
 
 
-def effect_per_ml(potency: float, volume_l: float) -> float:
-    """Rise of the parameter in the tank for one mL dosed."""
-    return potency * 100.0 / volume_l
-
-
 # =============================================================================
 # Pure helpers: assisted mode
 # =============================================================================
 
 
-@dataclass(slots=True)
-class Measurement:
-    """A test result. ``suspect``: kept aside until confirmed."""
-
-    at: datetime
-    parameter: str
-    value: float
-    source: str = "manual"
-    suspect: bool = False
-    # Brine checks: the probe's salinity at the time of the check
-    probe_value: float | None = None
-
-    def as_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {
-            "at": self.at.isoformat(),
-            "parameter": self.parameter,
-            "value": self.value,
-            "source": self.source,
-        }
-        if self.suspect:
-            out["suspect"] = True
-        if self.probe_value is not None:
-            out["probe_value"] = self.probe_value
-        return out
-
-    @classmethod
-    def from_dict(cls, raw: Any) -> Measurement | None:
-        data = _as_dict(raw)
-        if data is None:
-            return None
-        at = parse_dt(data.get("at"))
-        parameter = data.get("parameter")
-        try:
-            value = float(data.get("value"))  # type: ignore[arg-type]
-        except (TypeError, ValueError):
-            return None
-        if at is None or not isinstance(parameter, str) or parameter not in PARAMETERS:
-            return None
-        probe = data.get("probe_value")
-        return cls(
-            at=at,
-            parameter=parameter,
-            value=value,
-            source=str(data.get("source") or "manual"),
-            suspect=bool(data.get("suspect", False)),
-            probe_value=float(probe) if isinstance(probe, (int, float)) else None,
-        )
+# =============================================================================
+# Pure helpers: assisted mode (the computation is in regulation_core.py)
+# =============================================================================
 
 
 def _load_series(raw: Any) -> list[Measurement]:
-    """A stored chemistry series, bad entries dropped, sorted by date."""
-    series = [
-        m for m in (Measurement.from_dict(r) for r in _as_list(raw)) if m is not None
-    ]
-    series.sort(key=lambda m: m.at)
-    return series
-
-
-def estimate_consumption(
-    measurements: list[Measurement],
-    dosed: Callable[[datetime, datetime], float],
-    effect: float,
-) -> float | None:
-    """Consumption of the tank (unit/day) from consecutive measurements.
-
-    Between two measurements: consumption = (rise due to the doses - rise
-    measured) / days. The last ``CONSUMPTION_INTERVALS`` intervals are
-    averaged, each weighted by its length and by how recent it is.
-    Returns None without a usable interval.
-    """
-    usable = sorted((m for m in measurements if not m.suspect), key=lambda m: m.at)
-    pairs = list(pairwise(usable))[-CONSUMPTION_INTERVALS:]
-    weighted = 0.0
-    weights = 0.0
-    for rank, (first, second) in enumerate(reversed(pairs)):
-        days = (second.at - first.at).total_seconds() / 86400.0
-        if days < MIN_INTERVAL_DAYS:
-            continue
-        raised = dosed(first.at, second.at) * effect
-        consumption = (raised - (second.value - first.value)) / days
-        weight = days * RECENCY_DECAY**rank
-        weighted += consumption * weight
-        weights += weight
-    if weights == 0:
-        return None
-    return weighted / weights
-
-
-def is_suspect(
-    previous: Measurement,
-    value: float,
-    at: datetime,
-    consumption: float | None,
-    dosed_ml: float,
-    effect: float,
-    tolerance: float,
-) -> bool:
-    """Whether a new result is far from what the history predicts."""
-    if consumption is None or tolerance <= 0:
-        return False
-    days = (at - previous.at).total_seconds() / 86400.0
-    predicted = previous.value + dosed_ml * effect - consumption * days
-    return abs(value - predicted) > SUSPECT_FACTOR * tolerance
-
-
-@dataclass(slots=True)
-class Proposal:
-    """A daily dose proposed in assisted mode, all volumes in mL/day."""
-
-    dose: float
-    current: float
-    maintenance: float
-    correction: float
-    consumption: float | None
-    measured: float
-    target: float
-    at: datetime
-    # The proposal hit the max change per proposal
-    limited: bool = False
-
-    def as_dict(self) -> dict[str, Any]:
-        out = asdict(self)
-        out["at"] = self.at.isoformat()
-        return out
-
-    @classmethod
-    def from_dict(cls, raw: Any) -> Proposal | None:
-        data = _as_dict(raw)
-        if data is None:
-            return None
-        at = parse_dt(data.get("at"))
-        if at is None:
-            return None
-        try:
-            return cls(
-                dose=float(data["dose"]),
-                current=float(data["current"]),
-                maintenance=float(data["maintenance"]),
-                correction=float(data["correction"]),
-                consumption=(
-                    float(data["consumption"])
-                    if data.get("consumption") is not None
-                    else None
-                ),
-                measured=float(data["measured"]),
-                target=float(data["target"]),
-                at=at,
-                limited=bool(data.get("limited", False)),
-            )
-        except (KeyError, TypeError, ValueError):
-            return None
+    """A stored chemistry series of a parameter the regulation knows."""
+    return load_series(raw, PARAMETERS)
 
 
 def compute_proposal(
@@ -659,53 +496,20 @@ def compute_proposal(
     effect: float,
     at: datetime,
 ) -> Proposal:
-    """New daily dose: what the tank consumes, plus a correction.
-
-    - maintenance: the dose matching the consumption; without an estimate
-      yet, the current dose is assumed to hold the parameter;
-    - correction: the gap to the target spread over ``correction_days``,
-      capped to the parameter's ``max_rate`` per day, nothing inside the
-      tolerance;
-    - the new dose moves at most ``max_change_pct`` from the current one
-      (when there is one), and stays within what the doser accepts.
-    """
-    param = PARAMETERS[settings.parameter]
-    if consumption is None:
-        maintenance = current_dose
-    else:
-        maintenance = max(consumption, 0.0) / effect
-    error = settings.target - measured
-    rate = 0.0
-    if abs(error) > settings.tolerance:
-        rate = error / settings.correction_days
-        rate = max(-param.max_rate, min(param.max_rate, rate))
-    correction = rate / effect
-    dose = max(maintenance + correction, 0.0)
-    limited = False
-    if current_dose > 0:
-        span = current_dose * settings.max_change_pct / 100.0
-        bounded = max(current_dose - span, min(current_dose + span, dose))
-        limited = not math.isclose(bounded, dose)
-        dose = bounded
-    dose = round(min(dose, MAX_DAILY_DOSE_ML), 1)
-    return Proposal(
-        dose=dose,
-        current=current_dose,
-        maintenance=round(maintenance, 2),
-        correction=round(correction, 2),
-        consumption=None if consumption is None else round(consumption, 4),
-        measured=measured,
+    """New daily dose of a head (see regulation_core.propose_dose)."""
+    return propose_dose(
         target=settings.target,
+        tolerance=settings.tolerance,
+        correction_days=settings.correction_days,
+        max_change_pct=settings.max_change_pct,
+        max_rate=PARAMETERS[settings.parameter].max_rate,
+        measured=measured,
+        current_dose=current_dose,
+        consumption=consumption,
+        effect=effect,
         at=at,
-        limited=limited,
+        max_dose=MAX_DAILY_DOSE_ML,
     )
-
-
-def proposal_worth_it(proposal: Proposal) -> bool:
-    """Whether the proposed dose differs enough from the current one."""
-    if proposal.current <= 0:
-        return proposal.dose > 0
-    return abs(proposal.dose - proposal.current) > PROPOSAL_DEADBAND * proposal.current
 
 
 # =============================================================================
@@ -813,19 +617,6 @@ def slot_dose(
 # =============================================================================
 
 
-def parse_dt(value: Any) -> datetime | None:
-    """Aware datetime of an ISO-8601 string, None if invalid."""
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed
-
-
 def daily_log_volumes(
     payload: Any, heads: Iterable[int]
 ) -> dict[int, dict[str, float]]:
@@ -916,7 +707,8 @@ class HeadState:
         state.measurements = [
             m
             for m in (
-                Measurement.from_dict(r) for r in _as_list(data.get("measurements"))
+                Measurement.from_dict(r, PARAMETERS)
+                for r in _as_list(data.get("measurements"))
             )
             if m is not None
         ]
@@ -1129,6 +921,17 @@ class DoseRegulator:
             async_track_time_interval(self.hass, self._async_tick, SAMPLE_INTERVAL)
         )
         self._unsubs.append(self.device.async_add_listener(self._device_updated))
+        # Tests recorded in reeftank (the canonical home of a test) reach the
+        # regulation as soon as their chemistry sensor changes
+        self._unsubs.append(
+            self.hass.bus.async_listen(
+                EVENT_STATE_CHANGED,
+                self._reeftank_changed,
+                event_filter=_is_chemistry_change,
+            )
+        )
+        if await self.async_sync_reeftank():
+            await self.store.async_save()
 
     def _supplement_uid(self, head: int) -> Any:
         return self.device.get_data(
@@ -1320,17 +1123,7 @@ class DoseRegulator:
         placed on its views, or when it is linked to the doser's ReefBeat
         cloud aquarium.
         """
-        devices = {
-            entry.id
-            for entry in (
-                self._device_entry(self.device.model_id),
-                *(
-                    self._device_entry(f"{self.device.model_id}_head_{head}")
-                    for head in self.store.heads
-                ),
-            )
-            if entry is not None
-        }
+        devices = self._tank_devices()
         cloud_uid = aquarium.get("uid") if aquarium else None
         for entity in er.async_get(self.hass).entities.values():
             if entity.platform != REEFTANK_DOMAIN or not str(entity.unique_id).endswith(
@@ -1357,17 +1150,9 @@ class DoseRegulator:
                 return round(value, 1)
         return None
 
-    def reeftank_measurement(self, parameter: str) -> float | None:
-        """Latest value of a chemistry from the reeftank aquarium, if any.
-
-        Read from the reeftank per-chemistry sensors (an optional
-        integration: nothing is imported from it), matched to the doser's
-        aquarium exactly as the volume is. The sensor marks itself with a
-        ``reef_parameter`` attribute, so a short key (``i``, ``k``) is never
-        confused with another entity.
-        """
-        aquarium = self._cloud_aquarium()
-        devices = {
+    def _tank_devices(self) -> set[str]:
+        """Device ids of the doser and of its heads."""
+        return {
             entry.id
             for entry in (
                 self._device_entry(self.device.model_id),
@@ -1378,6 +1163,109 @@ class DoseRegulator:
             )
             if entry is not None
         }
+
+    def reeftank_chemistry(self, parameter: str) -> State | None:
+        """The reeftank sensor of a chemistry in the doser's aquarium.
+
+        Matched to the aquarium as the volume is, whatever its value (an
+        aquarium whose last test was deleted reads unknown, and has no
+        result left to sync).
+        """
+        aquarium = self._cloud_aquarium()
+        cloud = (DOMAIN, aquarium["uid"]) if aquarium and aquarium.get("uid") else None
+        devices = self._tank_devices()
+        for entity in er.async_get(self.hass).entities.values():
+            if entity.platform != REEFTANK_DOMAIN:
+                continue
+            state = self.hass.states.get(entity.entity_id)
+            if state is None or state.attributes.get("reef_parameter") != parameter:
+                continue
+            if reeftank_linked(state.attributes, devices, cloud):
+                return state
+        return None
+
+    def _regulated_heads(self, parameter: str) -> list[int]:
+        """Heads in assisted mode regulated on a chemistry."""
+        return [
+            head
+            for head, state in self.store.heads.items()
+            if state.settings.mode == "assisted"
+            and state.settings.parameter == parameter
+            and state.settings.mode in self.modes(head)
+        ]
+
+    @callback
+    def _reeftank_changed(self, event: Event[EventStateChangedData]) -> None:
+        """A reeftank chemistry sensor changed: sync the tests if it is the
+        one of a regulated chemistry of this doser's aquarium."""
+        new_state = event.data["new_state"]
+        assert new_state is not None  # see _is_chemistry_change
+        parameter = new_state.attributes.get("reef_parameter")
+        if not isinstance(parameter, str) or not self._regulated_heads(parameter):
+            return
+        own = self.reeftank_chemistry(parameter)
+        if own is None or own.entity_id != event.data["entity_id"]:
+            return
+        self.hass.async_create_task(self._async_reeftank_sync_one(parameter, own))
+
+    async def _async_reeftank_sync_one(self, parameter: str, state: State) -> None:
+        if self._sync_reeftank(parameter, state):
+            await self.store.async_save()
+            self.store.notify()
+
+    async def async_sync_reeftank(self) -> bool:
+        """Sync every regulated chemistry from reeftank; whether any changed."""
+        changed = False
+        for parameter in {
+            state.settings.parameter for state in self.store.heads.values()
+        }:
+            if not self._regulated_heads(parameter):
+                continue
+            own = self.reeftank_chemistry(parameter)
+            if own is not None:
+                changed = self._sync_reeftank(parameter, own) or changed
+        return changed
+
+    def _sync_reeftank(self, parameter: str, state: State) -> bool:
+        """Bring the series of a chemistry in line with reeftank's results.
+
+        Reeftank is the canonical home of a test: a result found there and
+        not here is recorded (checked against the consumption, as one typed
+        on the head, and proposing a new dose); one corrected there is
+        corrected here; one coming from reeftank and gone from it (within
+        the results it lists) is removed. Results typed on the head stay.
+        Whether anything changed.
+        """
+        heads = self._regulated_heads(parameter)
+        if not heads:
+            return False
+        changed, new = follow_reeftank(
+            self.store.series(parameter), listed_tests(state.attributes, parameter)
+        )
+        for at, value in new:
+            # One head records it (the series is shared): its suspect check
+            # and its proposal
+            self._record_test(heads[0], value, parameter, at, REEFTANK_SOURCE)
+        recorded = bool(new)
+        changed = changed or recorded
+        if changed:
+            for head in heads:
+                if not recorded or head != heads[0]:
+                    self._propose(head)
+                self.refresh_status(head)
+        return changed
+
+    def reeftank_measurement(self, parameter: str) -> float | None:
+        """Latest value of a chemistry from the reeftank aquarium, if any.
+
+        Read from the reeftank per-chemistry sensors (an optional
+        integration: nothing is imported from it), matched to the doser's
+        aquarium exactly as the volume is. The sensor marks itself with a
+        ``reef_parameter`` attribute, so a short key (``i``, ``k``) is never
+        confused with another entity.
+        """
+        aquarium = self._cloud_aquarium()
+        devices = self._tank_devices()
         cloud_uid = aquarium.get("uid") if aquarium else None
         for entity in er.async_get(self.hass).entities.values():
             if entity.platform != REEFTANK_DOMAIN:
@@ -1687,7 +1575,9 @@ class DoseRegulator:
             effect,
             self.now(),
         )
-        state.proposal = proposal if proposal_worth_it(proposal) else None
+        state.proposal = (
+            proposal if proposal_worth_it(proposal) else confirmation(proposal)
+        )
         state.details = {"last_proposal": proposal.as_dict()}
 
     async def async_apply(self, head: int) -> float | None:
@@ -1696,13 +1586,15 @@ class DoseRegulator:
         proposal = state.proposal
         if proposal is None:
             return None
-        await self.async_apply_dose(head, proposal.dose)
+        # A confirmation keeps the dose: nothing to send to the doser
+        if not proposal.confirmed:
+            await self.async_apply_dose(head, proposal.dose)
         state.history.append(
             {
                 "at": self.now().isoformat(),
                 "from": proposal.current,
                 "to": proposal.dose,
-                "action": "applied",
+                "action": "confirmed" if proposal.confirmed else "applied",
             }
         )
         state.proposal = None
@@ -1742,12 +1634,24 @@ class DoseRegulator:
         @raise ValueError: no such measurement
         """
         measurement = self._find_measurement(head, at, parameter)
+        old_at = measurement.at
         if value is not None:
             measurement.value = float(value)
             measurement.suspect = False
         if new_at is not None:
             measurement.at = new_at
         self.store.series(measurement.parameter).sort(key=lambda m: m.at)
+        # Changed here first: the sync the forwarded change triggers finds
+        # both sides alike
+        changes: dict[str, Any] = {}
+        if value is not None:
+            changes["value"] = float(value)
+        if new_at is not None:
+            changes["new_at"] = new_at
+        if changes:
+            await self._async_forward_to_reeftank(
+                measurement, old_at, "water_test_update", changes
+            )
         return await self._async_history_changed(head, measurement.parameter)
 
     async def async_delete_measurement(
@@ -1759,7 +1663,39 @@ class DoseRegulator:
         """
         measurement = self._find_measurement(head, at, parameter)
         self.store.series(measurement.parameter).remove(measurement)
+        await self._async_forward_to_reeftank(
+            measurement, measurement.at, "water_test_delete", {}
+        )
         return await self._async_history_changed(head, measurement.parameter)
+
+    async def _async_forward_to_reeftank(
+        self,
+        measurement: Measurement,
+        at: datetime,
+        service: str,
+        data: dict[str, Any],
+    ) -> None:
+        """A result that came from reeftank is changed there too, or the next
+        sync would bring it back as it was (``at``: its date there)."""
+        if measurement.source != REEFTANK_DOMAIN:
+            return
+        if not self.hass.services.has_service(REEFTANK_DOMAIN, service):
+            return
+        own = self.reeftank_chemistry(measurement.parameter)
+        aquarium = own.attributes.get("aquarium") if own is not None else None
+        if not aquarium:
+            return
+        await self.hass.services.async_call(
+            REEFTANK_DOMAIN,
+            service,
+            {
+                "aquarium": aquarium,
+                "parameter": measurement.parameter,
+                "at": at,
+                **data,
+            },
+            blocking=True,
+        )
 
     async def _async_history_changed(self, head: int, parameter: str) -> dict[str, Any]:
         state = self.store.heads[head]
@@ -2046,6 +1982,8 @@ class DoseRegulator:
         if same[-1].suspect:
             return "retest_suggested", None, details
         if state.proposal is not None:
+            if state.proposal.confirmed:
+                return "dose_confirmed", None, details
             return "proposal", None, details
         return "in_range", None, details
 

@@ -398,7 +398,9 @@ def test_measurement_and_proposal_round_trip() -> None:
     for bad in (None, {"at": "x", "parameter": "kh", "value": 1}, {"value": "x"}):
         assert R.Measurement.from_dict(bad) is None
     assert (
-        R.Measurement.from_dict({"at": T0.isoformat(), "parameter": "zinc", "value": 1})
+        R.Measurement.from_dict(
+            {"at": T0.isoformat(), "parameter": "zinc", "value": 1}, R.PARAMETERS
+        )
         is None
     )
     proposal = R.compute_proposal(_assisted(), 7.3, 20.0, None, 0.1, T0)
@@ -1395,7 +1397,9 @@ async def test_assisted_review_cases(hass: HomeAssistant) -> None:
     state = regulator.head_state(1)
     # A new target makes a new proposal at once
     await regulator.async_set(1, "target", 8.0)
-    assert state.proposal is None and state.status == "in_range"
+    # In range, the dose holding it: the current dose is confirmed
+    assert state.proposal is not None and state.proposal.confirmed
+    assert state.proposal.dose == 20.0 and state.status == "dose_confirmed"
     await regulator.async_set(1, "target", 8.6)
     assert state.proposal is not None and state.proposal.target == 8.6
 
@@ -1658,3 +1662,255 @@ async def test_edit_measurement_history(hass: HomeAssistant) -> None:
     await regulator.async_set(1, "mode", "off")
     await regulator.async_delete_measurement(1, T0 - timedelta(days=1))
     assert regulator.store.series("kh") == []
+
+
+# =============================================================================
+# Regulator: confirmed dose
+# =============================================================================
+
+
+async def test_confirmed_dose_applied_keeps_the_doser(hass: HomeAssistant) -> None:
+    """A dose computed within the deadband of the current one: the current
+    dose is proposed again; applying it sends nothing to the doser."""
+    regulator, doser, clock = await _regulator(hass)
+    doser.data[DD(1)] = 20
+    await regulator.async_set(1, "mode", "assisted")
+    await regulator.async_set(1, "potency", 0.1)
+    await regulator.async_set(1, "tank_volume", 100)
+    await regulator.async_set(1, "target", 8.0)
+    await regulator.async_record(1, 8.05)
+    state = regulator.head_state(1)
+    assert state.status == "dose_confirmed"
+    assert state.proposal is not None and state.proposal.dose == 20.0
+    # The stored form keeps the flag
+    again = R.Proposal.from_dict(state.proposal.as_dict())
+    assert again is not None and again.confirmed
+    assert await regulator.async_apply(1) == 20.0
+    assert doser.pushed == [] and doser.refreshes == 0
+    assert state.history[-1] == {
+        "at": clock().isoformat(),
+        "from": 20.0,
+        "to": 20.0,
+        "action": "confirmed",
+    }
+    assert state.proposal is None and state.status == "in_range"
+
+
+# =============================================================================
+# Regulator: tests recorded in reeftank
+# =============================================================================
+
+
+async def _reeftank_tank(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> tuple[R.DoseRegulator, FakeDoser, Clock, str, str]:
+    """A doser with head 1 regulating KH, placed on a reeftank aquarium whose
+    KH sensor is returned (with the doser's device id)."""
+    from custom_components.redsea import websocket
+
+    regulator, doser, clock = await _regulator(hass, (1, 2))
+    doser.data[DD(1)] = 20
+    await regulator.async_set(1, "mode", "assisted")  # KH by default
+    await regulator.async_set(1, "potency", 0.1)
+    await regulator.async_set(1, "tank_volume", 100)
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    regulator.device._entry = entry  # type: ignore[attr-defined]
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "HWID")}
+    )
+    monkeypatch.setattr(websocket, "cloud_aquariums", lambda hass: [])
+    sensor = er.async_get(hass).async_get_or_create(
+        "sensor", "reeftank", "aq1_kh", suggested_object_id="tank_kh"
+    )
+    # Another integration's sensor is never a reeftank chemistry
+    er.async_get(hass).async_get_or_create(
+        "sensor", "other", "x_kh", suggested_object_id="other_kh"
+    )
+    return regulator, doser, clock, sensor.entity_id, device.id
+
+
+def _kh_tests(
+    hass: HomeAssistant, entity_id: str, device: str, *tests: tuple[datetime, float]
+) -> None:
+    """The reeftank KH sensor listing ``tests`` (oldest first)."""
+    hass.states.async_set(
+        entity_id,
+        str(tests[-1][1]) if tests else "unknown",
+        {
+            "reef_parameter": "kh",
+            "aquarium": "aq1",
+            "device_ids": [device],
+            "measurements": [
+                {"at": at.isoformat(), "value": value, "parameter": "kh"}
+                for at, value in tests
+            ],
+        },
+    )
+
+
+async def test_reeftank_tests_reach_the_regulation(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test recorded in reeftank is recorded on the regulated head and
+    proposes a dose; corrected or deleted there, it follows here."""
+    regulator, _doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    state = regulator.head_state(1)
+    # A test typed on the head stays whatever reeftank lists
+    regulator.store.series("kh").append(
+        R.Measurement(T0 - timedelta(days=30), "kh", 7.9)
+    )
+    # Listed before the start: synced at start
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    serie = regulator.store.series("kh")
+    assert [(m.value, m.source) for m in serie] == [
+        (7.9, "manual"),
+        (8.0, "reeftank"),
+    ]
+    assert state.status == "dose_confirmed"
+
+    # A new test, far below the target: a new dose proposed at once
+    later = T0 + timedelta(days=1)
+    _kh_tests(hass, kh, device, (T0, 8.0), (later, 7.6))
+    await hass.async_block_till_done()
+    assert serie[-1].value == 7.6 and serie[-1].source == "reeftank"
+    assert state.status == "proposal" and state.proposal is not None
+    assert not state.proposal.confirmed and state.proposal.dose > 20
+
+    # Corrected in reeftank (and not suspect any more)
+    serie[-1].suspect = True
+    _kh_tests(hass, kh, device, (T0, 8.0), (later, 7.95))
+    await hass.async_block_till_done()
+    assert serie[-1].value == 7.95 and not serie[-1].suspect
+
+    # Same listing again (another attribute changed): nothing changes
+    saved = list(serie)
+    _kh_tests(hass, kh, device, (T0, 8.0), (later, 7.95))
+    await hass.async_block_till_done()
+    assert serie == saved
+
+    # Deleted in reeftank: gone here; the manual one stays
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await hass.async_block_till_done()
+    assert [m.value for m in serie] == [7.9, 8.0]
+    _kh_tests(hass, kh, device)
+    await hass.async_block_till_done()
+    assert [m.value for m in serie] == [7.9]
+    regulator.async_stop()
+
+
+async def test_reeftank_sync_ignores_others(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sensors of another aquarium or chemistry, bad entries, and a doser
+    regulating nothing are left alone."""
+    regulator, _doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    await regulator.async_start()
+    serie = regulator.store.series("kh")
+    # Another aquarium's KH
+    other = er.async_get(hass).async_get_or_create(
+        "sensor", "reeftank", "aq2_kh", suggested_object_id="other_tank_kh"
+    )
+    _kh_tests(hass, other.entity_id, "another_device", (T0, 8.0))
+    # A chemistry no head regulates
+    hass.states.async_set(
+        "sensor.tank_ca",
+        "430",
+        {
+            "reef_parameter": "ca",
+            "device_ids": [device],
+            "measurements": [{"at": T0.isoformat(), "value": 430}],
+        },
+    )
+    # Not a chemistry sensor, and a state removed
+    hass.states.async_set("sensor.other", "1", {})
+    hass.states.async_remove("sensor.other")
+    await hass.async_block_till_done()
+    assert serie == []
+    # Bad entries of the listing are skipped
+    hass.states.async_set(
+        kh,
+        "8",
+        {
+            "reef_parameter": "kh",
+            "device_ids": [device],
+            "measurements": [
+                "junk",
+                {"at": "nope", "value": 8},
+                {"at": T0.isoformat(), "value": "8"},
+                {"at": T0.isoformat(), "value": 420, "parameter": "ca"},
+                {"at": T0.isoformat(), "value": 8.1},
+            ],
+        },
+    )
+    await hass.async_block_till_done()
+    assert [m.value for m in serie] == [8.1]
+    # Nothing regulated any more: nothing synced
+    await regulator.async_set(1, "mode", "off")
+    assert not regulator._sync_reeftank("kh", hass.states.get(kh))  # type: ignore[arg-type]
+    assert not await regulator.async_sync_reeftank()
+    regulator.async_stop()
+
+
+async def test_reeftank_sync_records_and_reproposes_every_head(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two heads on the same chemistry: both get a proposal."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    doser.data[DD(2)] = 10
+    regulator.bundled = lambda: False  # type: ignore[method-assign]
+    head2 = regulator.head_state(2).settings
+    head2.mode = "assisted"
+    head2.potency = 0.1
+    head2.tank_volume = 100
+    regulator.store.series("kh").append(
+        R.Measurement(T0 - timedelta(days=1), "kh", 7.0, source="reeftank")
+    )
+    _kh_tests(hass, kh, device, (T0, 7.0))
+    assert await regulator.async_sync_reeftank()
+    assert regulator.head_state(1).proposal is not None
+    assert regulator.head_state(2).proposal is not None
+
+
+async def test_history_changes_go_back_to_reeftank(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A result from reeftank corrected or deleted from the head is changed
+    in reeftank too; one typed on the head is not."""
+    regulator, _doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def _service(call: Any) -> None:
+        calls.append((call.service, dict(call.data)))
+
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    # Without the reeftank actions: changed here only
+    await regulator.async_update_measurement(1, T0, value=8.1)
+    assert calls == []
+    hass.services.async_register("reeftank", "water_test_update", _service)
+    hass.services.async_register("reeftank", "water_test_delete", _service)
+    later = T0 + timedelta(hours=1)
+    await regulator.async_update_measurement(1, T0, value=8.2, new_at=later)
+    assert calls[-1] == (
+        "water_test_update",
+        {"aquarium": "aq1", "parameter": "kh", "at": T0, "value": 8.2, "new_at": later},
+    )
+    await regulator.async_update_measurement(1, later)
+    assert len(calls) == 1
+    await regulator.async_delete_measurement(1, later)
+    assert calls[-1] == (
+        "water_test_delete",
+        {"aquarium": "aq1", "parameter": "kh", "at": later},
+    )
+    # Typed on the head: reeftank is not asked
+    await regulator.async_record(1, 8.0, at=T0)
+    await regulator.async_delete_measurement(1, T0)
+    assert len(calls) == 2
+    # The aquarium's sensor gone: changed here only
+    regulator.store.series("kh").append(R.Measurement(T0, "kh", 8.0, source="reeftank"))
+    hass.states.async_remove(kh)
+    await regulator.async_delete_measurement(1, T0)
+    assert len(calls) == 2
+    regulator.async_stop()

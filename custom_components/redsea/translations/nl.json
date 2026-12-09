@@ -1649,6 +1649,7 @@
           "waiting_data": "Wacht op gegevens",
           "in_range": "Binnen doel",
           "proposal": "Nieuwe dosis voorgesteld",
+          "dose_confirmed": "Huidige dosis bevestigd",
           "retest_suggested": "Nieuwe test aanbevolen",
           "regulating": "Regelt",
           "too_salty": "Te zout",

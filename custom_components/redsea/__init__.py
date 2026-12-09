@@ -45,8 +45,10 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonValueType
 
+from .blueprint_install import async_install as async_install_blueprints
 from .catalog_sections import async_setup_catalogs, async_unload_catalogs
 from .const import (
+    BLUEPRINT_SOURCES,
     CONF_GROUP_MEMBERS,
     CONFIG_FLOW_CLOUD_USERNAME,
     CONFIG_FLOW_HW_MODEL,
@@ -681,6 +683,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the integration (register services and frontend resources)."""
     # Poseidon mode: keystore export
     async_register_poseidon_services(hass)
+    # The automation blueprints shipped with the integration
+    await async_install_blueprints(hass, DOMAIN, BLUEPRINT_SOURCES)
 
     # Cloud aquariums for the aquarium view of the card (reeftank)
     async_register_websocket(hass)

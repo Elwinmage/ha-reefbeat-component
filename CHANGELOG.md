@@ -2,6 +2,38 @@
 
 ## MODIFICATIONS
 
+### Blueprints installed with the integration
+
+- The blueprints shipped with redsea — `redsea_alerts`, and the heater test
+  (`reef_heater_test`) and relay watch (`reef_relay_watch`) of
+  ha-reef-blueprints — are installed when Home Assistant starts, in its
+  language (English when a blueprint has no translation), in
+  `blueprints/automation/redsea/`. Nothing to import any more.
+- An update of the integration, or another language for Home Assistant,
+  updates them and reloads the automations; a blueprint you edit or delete is
+  left as you made it. A copy imported by URL before (in
+  `blueprints/automation/Elwinmage/`) is kept up to date too, never created.
+
+### Dose regulation: tests recorded in ReefTank, and the current dose confirmed
+
+- A test recorded in a ReefTank aquarium (`reeftank.water_test`, or the
+  parameters card of ha-reef-card) now reaches the head regulated on that
+  chemistry at once: it is checked against the consumption and a dose is
+  proposed, as for a test typed on the head. Before, the head showed the new
+  value but never proposed anything. A result corrected or deleted in ReefTank
+  is corrected or removed here; one that came from ReefTank and is corrected or
+  deleted from the head is changed in ReefTank too (`reeftank.water_test_update`
+  / `water_test_delete`, with a ReefTank version that has them).
+- When the dose computed is within 5 % of the current one, the current dose is
+  now proposed again, with the new status **Current dose confirmed**
+  (`dose_confirmed`) and `confirmed: true` in the proposal, instead of no
+  proposal at all. Applying it sends nothing to the doser and is logged as
+  `confirmed`.
+- The computation of the assisted dosing (consumption, suspect results,
+  proposal, following the ReefTank tests) moved to `regulation_core.py`, with
+  no Home Assistant import: ha-aquamedic-component uses a copy of it for the
+  assisted dosing of the Reefdoser EVO, so both dosers propose the same doses.
+
 ### ReefMat: the alarm of a roller running away
 
 - A mat winding far more than usual is rarely a dirty mat: the roller is

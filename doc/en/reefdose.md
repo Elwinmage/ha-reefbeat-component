@@ -87,9 +87,18 @@ Nothing reaches the doser until you apply it.
 
 The proposal is what the tank consumes plus a correction: the gap to the target
 spread over **Correction spread** days, nothing inside **Regulation tolerance**.
-It moves at most **Max dose change** (20 % by default) from the current dose, and
-a change under 5 % is not proposed. A test too far from what was expected gives
-*Retest suggested* instead of a proposal.
+It moves at most **Max dose change** (20 % by default) from the current dose.
+When the dose computed is within 5 % of the current one, the current dose is
+proposed again and the status reads *Current dose confirmed*: applying it sends
+nothing to the doser (it is logged as confirmed). A test too far from what was
+expected gives *Retest suggested* instead of a proposal.
+
+**Tests recorded in ReefTank**: when the doser sits in a
+[ReefTank](https://github.com/Elwinmage/ha-reeftank-component) aquarium, a test
+recorded there (`reeftank.water_test`, or the parameters card) reaches the
+regulated head at once, as if typed on it: checked, then a dose proposed. A
+result corrected or deleted in ReefTank follows here; one that came from ReefTank
+and is corrected or deleted from the head is changed in ReefTank too.
 
 **Water tests**: instead of typing the result, pick the test in **Test kit** and
 enter the amount of reagent used in **Reagent used** (mL or drops, as the test

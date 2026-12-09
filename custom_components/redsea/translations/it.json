@@ -1641,6 +1641,7 @@
           "waiting_data": "In attesa di dati",
           "in_range": "Nell'obiettivo",
           "proposal": "Nuova dose proposta",
+          "dose_confirmed": "Dose attuale confermata",
           "retest_suggested": "Nuovo test consigliato",
           "regulating": "Regolazione in corso",
           "too_salty": "Troppo salato",
