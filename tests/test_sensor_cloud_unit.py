@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.redsea.sensor as sensor_platform
 from custom_components.redsea.const import DOMAIN
+from custom_components.redsea.coordinator import device_info_as_dict
 from custom_components.redsea.sensor import (
     ReefBeatCloudSensorEntity,
     ReefBeatCloudSensorEntityDescription,
@@ -137,7 +138,7 @@ def test_cloud_sensor_supplement_defaults_aquarium_name() -> None:
     entity = ReefBeatCloudSensorEntity(cast(Any, device), desc)
 
     assert entity._get_value() == "Supp-Supplements"
-    assert entity.device_info.get("name") == "Supplements"
+    assert device_info_as_dict(entity.device_info).get("name") == "Supplements"
 
 
 def test_cloud_sensor_no_aquarium_name_returns_raw_name() -> None:

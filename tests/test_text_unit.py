@@ -9,6 +9,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.redsea.coordinator import device_info_as_dict
+
 
 @dataclass
 class _FakeCoordinator:
@@ -497,7 +499,9 @@ def test_run_pump_name_text_device_info_targets_the_pump() -> None:
     )
     entity = ReefRunPumpNameTextEntity(cast(Any, device), desc)
 
-    assert entity.device_info.get("identifiers") == {("redsea", "SERIAL_pump_1")}
+    assert device_info_as_dict(entity.device_info).get("identifiers") == {
+        ("redsea", "SERIAL_pump_1")
+    }
 
 
 @pytest.mark.asyncio

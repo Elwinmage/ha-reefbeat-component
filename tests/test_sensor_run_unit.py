@@ -9,6 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.redsea.sensor as sensor_platform
 from custom_components.redsea.const import DOMAIN
+from custom_components.redsea.coordinator import device_info_as_dict
 from custom_components.redsea.sensor import (
     ReefRunSensorEntity,
     ReefRunSensorEntityDescription,
@@ -68,7 +69,9 @@ def test_run_device_info_no_identifiers_still_sets_name() -> None:
         pump=1,
     )
     entity = ReefRunSensorEntity(cast(Any, device), desc)
-    assert cast(str, entity.device_info.get("name") or "").endswith("pump_1")
+    assert cast(
+        str, device_info_as_dict(entity.device_info).get("name") or ""
+    ).endswith("pump_1")
 
 
 @pytest.mark.asyncio

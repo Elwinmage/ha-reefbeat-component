@@ -73,6 +73,7 @@ from .coordinator import (
     ReefRunCoordinator,
     ReefVirtualLedCoordinator,
     ReefWaveCoordinator,
+    device_info_as_dict,
 )
 from .entity import (
     MaintenanceLabelMixin,
@@ -500,8 +501,8 @@ def _migrate_cloud_shortcut_unique_ids(
         if len(aquarium_uids) > 1:
             # Several aquariums: only migrate onto the aquarium whose device
             # holds the entity.
-            identifiers = device.aquarium_device_info(
-                description.aquarium.get("name")
+            identifiers = device_info_as_dict(
+                device.aquarium_device_info(description.aquarium.get("name"))
             ).get("identifiers", set())
             owner = (
                 dev_reg.async_get(registry_entry.device_id)

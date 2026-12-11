@@ -1695,31 +1695,8 @@ class ReefDoseNumberEntity(ReefBeatNumberEntity):
         self._dose_description = description
         self._head = description.head
 
-        # Attach per-head entities to the head device card, not the base doser device.
-        if self._head > 0:
-            base_di = dict(self._device.device_info)
-            base_identifiers = base_di.get("identifiers") or {
-                (DOMAIN, self._device.serial)
-            }
-            domain, ident = next(iter(cast(set[tuple[str, str]], base_identifiers)))
-
-            di_dict: dict[str, Any] = {
-                "identifiers": {(domain, ident, f"head_{self._head}")},
-                "name": f"{self._device.title} head {self._head}",
-            }
-
-            for key in (
-                "manufacturer",
-                "model",
-                "model_id",
-                "hw_version",
-                "sw_version",
-            ):
-                val = base_di.get(key)
-                if isinstance(val, str) or val is None:
-                    di_dict[key] = val
-
-            self._attr_device_info = cast(DeviceInfo, di_dict)
+        # Per-head entities attach to the head device card through the
+        # device_info property below (head_device_info), not the base doser.
 
     async def async_set_native_value(self, value: float) -> None:
         head = self._dose_description.head

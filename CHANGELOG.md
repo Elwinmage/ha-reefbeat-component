@@ -1090,6 +1090,12 @@ commands carry nothing more. Two gaps closed:
 
 ## FIXES
 
+- Home Assistant 2026.12 no longer logs "uses `DeviceInfo` as a dict"
+  warnings at start (#164). The devices of the ReefDose heads, ReefRun pumps
+  and cloud aquariums are built as real `DeviceInfo`, read through
+  `as_dict()` where Home Assistant has it (dict-style access stops working in
+  2027.12). Same devices and identifiers as before: nothing to migrate. The
+  ReefDose number entities also lose a device info they built and never used.
 - Faster start: the entities are no longer updated before being added
   (`update_before_add`). That update asked each device for a full poll,
   after a 2 s pause, right after the one that had just filled the cache:

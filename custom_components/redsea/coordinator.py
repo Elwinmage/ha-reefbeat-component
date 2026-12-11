@@ -25,7 +25,7 @@ import copy
 import logging
 import uuid
 from asyncio import timeout
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from time import time
 from typing import Any, cast
@@ -179,6 +179,49 @@ async def sync_waves(cloud: Any, aquarium: str) -> None:
 def _accepted(result: Any) -> bool:
     """Whether the device acknowledged a write (an ``HttpResult`` with ok)."""
     return isinstance(result, dict) and bool(cast(dict[str, Any], result).get("ok"))
+
+
+def device_info_as_dict(device_info: DeviceInfo) -> dict[str, Any]:
+    """Return the set fields of a DeviceInfo as a plain dict.
+
+    Since Home Assistant 2026.12, DeviceInfo is a dataclass and dict-style access
+    (``dict(...)``, ``.get()``, ``[...]``) is deprecated (removed in 2027.12): use
+    ``as_dict()`` there. Older releases still define it as a TypedDict, which is
+    already a plain dict.
+    """
+    as_dict = getattr(device_info, "as_dict", None)
+    if callable(as_dict):
+        return cast(dict[str, Any], as_dict())
+    return dict(cast(Mapping[str, Any], device_info))
+
+
+def sub_device_info(
+    base: DeviceInfo, default_ident: str, suffix: str, name: str
+) -> DeviceInfo:
+    """Build the DeviceInfo of a sub-device (head, pump, aquarium) of ``base``.
+
+    The sub-device identifier is the base identifier plus ``suffix``. Descriptive
+    string fields are copied from the base device; a real DeviceInfo is returned
+    (never a plain dict) so it works with both the TypedDict and dataclass forms.
+    """
+    base_di = device_info_as_dict(base)
+    base_identifiers = base_di.get("identifiers") or {(DOMAIN, default_ident)}
+    domain, ident = next(iter(cast(set[tuple[str, str]], base_identifiers)))
+
+    def _str_field(key: str) -> str | None:
+        # Only strings are copied: anything else would not type-check as DeviceInfo
+        val = base_di.get(key)
+        return val if isinstance(val, str) else None
+
+    return DeviceInfo(
+        identifiers={(domain, f"{ident}{suffix}")},
+        name=name,
+        manufacturer=_str_field("manufacturer"),
+        model=_str_field("model"),
+        model_id=_str_field("model_id"),
+        hw_version=_str_field("hw_version"),
+        sw_version=_str_field("sw_version"),
+    )
 
 
 # Base coordinator types and common helpers
@@ -2008,23 +2051,12 @@ class ReefDoseCoordinator(ReefBeatCloudLinkedCoordinator):
         if head_id <= 0:
             return self.device_info
 
-        base_di = dict(self.device_info)
-        base_identifiers = base_di.get("identifiers") or {(DOMAIN, self.serial)}
-        domain, ident = next(iter(cast(set[tuple[str, str]], base_identifiers)))
-
-        # DeviceInfo is a TypedDict; copying values from a generic dict makes mypy/pyright
-        # widen types to object | None, so we guard and only assign strings (or omit keys).
-        di_dict: dict[str, Any] = {
-            "identifiers": {(domain, f"{ident}_head_{head_id}")},
-            "name": f"{self.title} head {head_id}",
-        }
-
-        for key in ("manufacturer", "model", "model_id", "hw_version", "sw_version"):
-            val = base_di.get(key)
-            if isinstance(val, str) or val is None:
-                di_dict[key] = val
-
-        return cast(DeviceInfo, di_dict)
+        return sub_device_info(
+            self.device_info,
+            self.serial,
+            f"_head_{head_id}",
+            f"{self.title} head {head_id}",
+        )
 
 
 # REEFATO+
@@ -2371,21 +2403,12 @@ class ReefRunCoordinator(ReefBeatCloudLinkedCoordinator):
         if pump_id <= 0:
             return self.device_info
 
-        base_di = dict(self.device_info)
-        base_identifiers = base_di.get("identifiers") or {(DOMAIN, self.serial)}
-        domain, ident = next(iter(cast(set[tuple[str, str]], base_identifiers)))
-
-        di_dict: dict[str, Any] = {
-            "identifiers": {(domain, f"{ident}_pump_{pump_id}")},
-            "name": f"{self.title} pump {pump_id}",
-        }
-
-        for key in ("manufacturer", "model", "model_id", "hw_version", "sw_version"):
-            val = base_di.get(key)
-            if isinstance(val, str) or val is None:
-                di_dict[key] = val
-
-        return cast(DeviceInfo, di_dict)
+        return sub_device_info(
+            self.device_info,
+            self.serial,
+            f"_pump_{pump_id}",
+            f"{self.title} pump {pump_id}",
+        )
 
 
 # REEFWAVE
@@ -4686,18 +4709,6 @@ class ReefBeatCloudCoordinator(ReefBeatCoordinator):
         if aquarium_name is None:
             return self.device_info
 
-        base_di = dict(self.device_info)
-        base_identifiers = base_di.get("identifiers") or {(DOMAIN, self.serial)}
-        domain, ident = next(iter(cast(set[tuple[str, str]], base_identifiers)))
-
-        di_dict: dict[str, Any] = {
-            "identifiers": {(domain, f"{ident}_{aquarium_name}")},
-            "name": f"{aquarium_name}",
-        }
-
-        for key in ("manufacturer", "model", "model_id", "hw_version", "sw_version"):
-            val = base_di.get(key)
-            if isinstance(val, str) or val is None:
-                di_dict[key] = val
-
-        return cast(DeviceInfo, di_dict)
+        return sub_device_info(
+            self.device_info, self.serial, f"_{aquarium_name}", f"{aquarium_name}"
+        )

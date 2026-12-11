@@ -18,6 +18,7 @@ from custom_components.redsea.const import (
     ATO_IS_PUMP_ON_INTERNAL_NAME,
     DOMAIN,
 )
+from custom_components.redsea.coordinator import device_info_as_dict
 
 
 @dataclass
@@ -659,7 +660,7 @@ async def test_reefdose_button_entity_remaining_branches_and_device_info() -> No
     assert device.calibrated and device.calibrated[0][0] == "setup-supplement"
 
     # device_info cached_property branches
-    assert cast(Any, ent4.device_info)["name"] == "Dose head 1"
+    assert device_info_as_dict(ent4.device_info)["name"] == "Dose head 1"
 
     desc_head0 = button_mod.ReefDoseButtonEntityDescription(
         key="h0",

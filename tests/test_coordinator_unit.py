@@ -19,6 +19,7 @@ from custom_components.redsea.const import (
 from custom_components.redsea.coordinator import (
     ReefBeatCloudLinkedCoordinator,
     ReefBeatCoordinator,
+    device_info_as_dict,
 )
 
 
@@ -447,7 +448,7 @@ async def test_device_info_properties_and_fallbacks(hass: HomeAssistant) -> None
     assert coordinator.hw_version == "chip-v"
     assert coordinator.sw_version == "unknown"
 
-    device_info = coordinator.device_info
+    device_info = device_info_as_dict(coordinator.device_info)
     assert (DOMAIN, "uuid-123") in cast(
         set[tuple[str, str]], device_info.get("identifiers")
     )

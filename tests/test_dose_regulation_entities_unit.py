@@ -25,7 +25,10 @@ from custom_components.redsea import catalog_tables
 from custom_components.redsea import dose_regulation as R
 from custom_components.redsea import dose_regulation_entities as E
 from custom_components.redsea.const import DOMAIN
-from custom_components.redsea.coordinator import ReefDoseCoordinator
+from custom_components.redsea.coordinator import (
+    ReefDoseCoordinator,
+    device_info_as_dict,
+)
 from custom_components.redsea.reefbeat.dose import ReefDoseAPI
 
 R_LOG = f"$.sources[?(@.name=='{R.DAILY_LOG}')].data"
@@ -53,7 +56,7 @@ async def test_builder(hass: HomeAssistant) -> None:
     assert E._head_entities(FakeDoser(), 1, "light") == []
     status = found["regulation_status"]
     assert status.unique_id == "SER_regulation_status_head_1"
-    assert status.device_info["name"] == "head 1"
+    assert device_info_as_dict(status.device_info)["name"] == "head 1"
     assert status.options == R.STATUSES
 
 

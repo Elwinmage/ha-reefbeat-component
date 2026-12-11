@@ -200,7 +200,7 @@ def test_virtual_led_device_info_and_no_linked_get_data_returns_none(
 
     vled = coord.ReefVirtualLedCoordinator(hass, cast(Any, entry))
 
-    assert vled.device_info.get("model") == coord.VIRTUAL_LED
+    assert coord.device_info_as_dict(vled.device_info).get("model") == coord.VIRTUAL_LED
     assert vled.get_data("$.anything") is None
 
 
