@@ -88,7 +88,12 @@ from .coordinator import (
     ReefVirtualLedCoordinator,
     ReefWaveCoordinator,
 )
-from .dose_regulation import DoseRegulator, RegulationStore
+from .dose_regulation import (
+    DoseRegulator,
+    RegulationStore,
+    async_register_advisor,
+    async_unregister_advisor,
+)
 from .groups import GroupStore, group_error, members_from_legacy
 from .led_weather import (
     WEATHER_CHECK_SECONDS,
@@ -368,6 +373,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator.regulation = regulator  # type: ignore[attr-defined]
         await regulator.async_start()
         entry.async_on_unload(regulator.async_stop)
+        # Reeftank may ask the heads what dose a test it records leads to
+        async_register_advisor(hass)
 
     # Group (virtual LED): staggered sunrise and offsets written to the lamps
     if isinstance(coordinator, ReefVirtualLedCoordinator):
@@ -641,6 +648,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
 
     coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
+    async_unregister_advisor(hass)
     # Presence: the group this device belongs to (if any) lets it go
     async_dispatcher_send(hass, SIGNAL_GROUP_MEMBER_GONE, entry.entry_id)
     if coordinator is not None:

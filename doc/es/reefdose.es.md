@@ -73,6 +73,8 @@ Usted fija un objetivo (por ejemplo KH 8,4 dKH) y registra sus resultados de tes
 
 La propuesta es lo que consume el acuario más una corrección: la diferencia con el objetivo repartida en los días del **Reparto de la corrección**, nada dentro de la **Tolerancia de regulación**. Se aleja como máximo el **Cambio máx. de dosis** (20 % por defecto) de la dosis actual, y un cambio inferior al 5 % no se propone. Un test demasiado alejado de lo esperado da *Se recomienda repetir el test* en lugar de una propuesta.
 
+**Consejo de dosis para ReefTank**: ReefTank puede preguntar a los cabezales qué implica una prueba que registra (`reeftank.water_test` llamado con respuesta, o `reeftank.dose_advice`): cada cabezal regulado sobre esa química responde con su dosis actual y la que propone —o que la dosis actual queda confirmada, o que hay que repetir la prueba— y `reeftank.dose_apply` envía al dosificador una propuesta aceptada, exactamente como **Aplicar dosis propuesta**. Así, un aparato que registra las pruebas (el [Reef Colorimeter](https://github.com/Elwinmage/reef-colorimeter)) muestra la nueva dosis y permite aceptarla en el momento; rechazada, la propuesta queda pendiente aquí. Una propuesta que ya no es la pendiente (prueba más reciente, otra dosis ajustada entretanto) se rechaza. ReefTank cuenta el yodo y el hierro en ppb, la regulación en ppm (mg/L): sus resultados se convierten al entrar, y a la inversa cuando se corrigen desde el cabezal.
+
 > [!NOTE]
 > Con cabezales agrupados (Red Sea Complete Reef Care), solo se puede regular el cabezal 1, en dosificación asistida sobre el calcio: el dosificador deduce de él los demás cabezales.
 

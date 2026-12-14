@@ -73,6 +73,8 @@ Sie legen ein Ziel fest (zum Beispiel KH 8,4 dKH) und speichern Ihre Testergebni
 
 Der Vorschlag entspricht dem Verbrauch des Beckens plus einer Korrektur: die Abweichung vom Ziel, verteilt auf die Tage des **Korrekturzeitraums**, nichts innerhalb der **Regeltoleranz**. Er weicht höchstens um die **Max. Dosisänderung** (Standard 20 %) von der aktuellen Dosis ab, und eine Änderung unter 5 % wird nicht vorgeschlagen. Ein Test, der zu weit vom Erwarteten abweicht, ergibt *Neuer Test empfohlen* statt eines Vorschlags.
 
+**Dosierempfehlung für ReefTank**: ReefTank kann die Köpfe fragen, was aus einem erfassten Test folgt (`reeftank.water_test` mit Antwort aufgerufen, oder `reeftank.dose_advice`): Jeder auf diese Chemie geregelte Kopf antwortet mit seiner aktuellen und der vorgeschlagenen Dosis – oder dass die aktuelle Dosis bestätigt ist, oder dass der Test zu wiederholen ist – und `reeftank.dose_apply` sendet einen angenommenen Vorschlag an den Dosierer, genau wie **Vorgeschlagene Dosis übernehmen**. So zeigt ein Gerät, das Tests erfasst (das [Reef Colorimeter](https://github.com/Elwinmage/reef-colorimeter)), die neue Dosis an und lässt sie direkt annehmen; abgelehnt bleibt der Vorschlag hier offen. Ein Vorschlag, der nicht mehr der offene ist (neuerer Test, inzwischen andere Dosis eingestellt), wird abgelehnt. ReefTank zählt Jod und Eisen in ppb, die Regelung in ppm (mg/L): Ihre Ergebnisse werden beim Eingang umgerechnet, und zurück, wenn sie am Kopf korrigiert werden.
+
 > [!NOTE]
 > Bei gebündelten Köpfen (Red Sea Complete Reef Care) kann nur Kopf 1 geregelt werden, assistiert auf Calcium: Der Dosierer leitet die anderen Köpfe daraus ab.
 

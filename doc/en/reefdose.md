@@ -100,6 +100,19 @@ regulated head at once, as if typed on it: checked, then a dose proposed. A
 result corrected or deleted in ReefTank follows here; one that came from ReefTank
 and is corrected or deleted from the head is changed in ReefTank too.
 
+**Dose advice for ReefTank**: ReefTank can ask the heads what a test it records
+leads to (`reeftank.water_test` called with a response, or
+`reeftank.dose_advice`): each head regulated on that chemistry answers with its
+current dose and the one it proposes — or that the current dose is confirmed, or
+that the test should be done again — and `reeftank.dose_apply` sends an accepted
+proposal to the doser, exactly as **Apply proposed dose** does. That is how a
+device that records tests (the [Reef Colorimeter](https://github.com/Elwinmage/reef-colorimeter)) shows the new dose and
+lets you accept it on the spot; declined, the proposal stays pending here. A
+proposal that is no longer the pending one (a newer test, another dose set
+meanwhile) is refused. ReefTank counts iodine and iron in ppb, the regulation in
+ppm (mg/L): their results are converted on the way in, and back when corrected
+from the head.
+
 **Water tests**: instead of typing the result, pick the test in **Test kit** and
 enter the amount of reagent used in **Reagent used** (mL or drops, as the test
 counts): the result is computed with the table of the test and shown in **Test

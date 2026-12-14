@@ -73,6 +73,8 @@ Imposti un obiettivo (ad esempio KH 8,4 dKH) e registri i risultati dei tuoi tes
 
 La proposta è ciò che la vasca consuma più una correzione: lo scarto dall'obiettivo distribuito sui giorni della **Distribuzione della correzione**, nulla entro la **Tolleranza di regolazione**. Si allontana al massimo della **Variazione max della dose** (20 % di default) dalla dose attuale, e un cambiamento sotto il 5 % non viene proposto. Un test troppo lontano dal previsto dà *Nuovo test consigliato* invece di una proposta.
 
+**Consiglio di dose per ReefTank**: ReefTank può chiedere alle testine che cosa comporta un test che registra (`reeftank.water_test` chiamato con risposta, oppure `reeftank.dose_advice`): ogni testina regolata su quella chimica risponde con la dose attuale e quella che propone — oppure che la dose attuale è confermata, o che il test va rifatto — e `reeftank.dose_apply` invia al dosatore una proposta accettata, esattamente come **Applica dose proposta**. È così che un dispositivo che registra i test (il [Reef Colorimeter](https://github.com/Elwinmage/reef-colorimeter)) mostra la nuova dose e permette di accettarla sul posto; rifiutata, la proposta resta in attesa qui. Una proposta che non è più quella in attesa (test più recente, altra dose impostata nel frattempo) viene rifiutata. ReefTank conta iodio e ferro in ppb, la regolazione in ppm (mg/L): i loro risultati sono convertiti in ingresso, e al contrario quando vengono corretti dalla testina.
+
 > [!NOTE]
 > Con teste raggruppate (Red Sea Complete Reef Care), solo la testa 1 può essere regolata, in dosaggio assistito sul calcio: il dosatore ne deriva le altre teste.
 

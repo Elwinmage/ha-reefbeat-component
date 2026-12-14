@@ -73,6 +73,8 @@ Define um alvo (por exemplo KH 8,4 dKH) e regista os seus resultados de teste. A
 
 A proposta é o que o aquário consome mais uma correção: a diferença para o alvo distribuída pelos dias da **Distribuição da correção**, nada dentro da **Tolerância de regulação**. Afasta-se no máximo a **Variação máx. da dose** (20 % por omissão) da dose atual, e uma alteração inferior a 5 % não é proposta. Um teste demasiado afastado do esperado dá *Novo teste recomendado* em vez de uma proposta.
 
+**Conselho de dose para o ReefTank**: o ReefTank pode perguntar às cabeças o que implica um teste que regista (`reeftank.water_test` chamado com resposta, ou `reeftank.dose_advice`): cada cabeça regulada nessa química responde com a sua dose atual e a que propõe — ou que a dose atual está confirmada, ou que o teste deve ser repetido — e `reeftank.dose_apply` envia ao doseador uma proposta aceite, exatamente como **Aplicar dose proposta**. É assim que um aparelho que regista os testes (o [Reef Colorimeter](https://github.com/Elwinmage/reef-colorimeter)) mostra a nova dose e permite aceitá-la no momento; recusada, a proposta fica pendente aqui. Uma proposta que já não é a pendente (teste mais recente, outra dose definida entretanto) é recusada. O ReefTank conta o iodo e o ferro em ppb, a regulação em ppm (mg/L): os seus resultados são convertidos à entrada, e no sentido inverso quando corrigidos a partir da cabeça.
+
 > [!NOTE]
 > Com cabeças agrupadas (Red Sea Complete Reef Care), só a cabeça 1 pode ser regulada, em dosagem assistida pelo cálcio: o doseador deduz dela as outras cabeças.
 

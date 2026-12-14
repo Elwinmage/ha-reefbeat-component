@@ -1914,3 +1914,320 @@ async def test_history_changes_go_back_to_reeftank(
     await regulator.async_delete_measurement(1, T0)
     assert len(calls) == 2
     regulator.async_stop()
+
+
+# =============================================================================
+# Regulator: dose advice for reeftank (a test recorded there asks the dose)
+# =============================================================================
+
+SUPPLEMENT_NAME = "$.sources[?(@.name=='/head/1/settings')].data.supplement.name"
+
+
+async def test_advise_proposes_a_dose_right_after_the_test(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reeftank asks as soon as it recorded a test: the head answers with
+    its dose and the one it proposes."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    doser.data[SUPPLEMENT_NAME] = "KH/Alkalinity (Foundation B)"
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    state = regulator.head_state(1)
+
+    later = T0 + timedelta(days=1)
+    _kh_tests(hass, kh, device, (T0, 8.0), (later, 7.6))
+    # Asked in the same breath, before anything else runs
+    (advice,) = await regulator.async_advise("aq1", "kh")
+    assert state.proposal is not None
+    assert advice == {
+        "id": f"1:{R.proposal_token(state.proposal)}",
+        "status": "proposal",
+        "device": "Doser",
+        "head": 1,
+        "name": "KH/Alkalinity (Foundation B)",
+        "unit": "mL/d",
+        "current": 20.0,
+        "proposed": state.proposal.dose,
+        "limited": state.proposal.limited,
+    }
+    assert advice["proposed"] > 20.0
+    # Taken in once, whoever came first of the listener and the question
+    await hass.async_block_till_done()
+    assert [(m.value, m.source) for m in regulator.store.series("kh")] == [
+        (8.0, "reeftank"),
+        (7.6, "reeftank"),
+    ]
+    # Asked again later: the same pending proposal, under the same id
+    assert await regulator.async_advise("aq1", "kh") == [advice]
+
+    # Another aquarium, a chemistry no head regulates: nothing to say
+    assert await regulator.async_advise("aq2", "kh") == []
+    assert await regulator.async_advise("aq1", "ca") == []
+    # The aquarium's sensor gone
+    hass.states.async_remove(kh)
+    assert await regulator.async_advise("aq1", "kh") == []
+    regulator.async_stop()
+
+
+async def test_apply_advice_sends_the_dose_once(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An accepted advice sets the dose on the doser; a second time, or an
+    id nobody knows, changes nothing."""
+    regulator, doser, clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    _kh_tests(hass, kh, device, (T0, 8.0), (T0 + timedelta(days=1), 7.6))
+    (advice,) = await regulator.async_advise("aq1", "kh")
+    state = regulator.head_state(1)
+
+    assert await regulator.async_apply_advice("9:1.000-2.000") == {
+        "applied": False,
+        "status": "unknown",
+    }
+    assert await regulator.async_apply_advice("garbage") == {
+        "applied": False,
+        "status": "unknown",
+    }
+    assert doser.pushed == []
+
+    result = await regulator.async_apply_advice(advice["id"])
+    assert result == {"applied": True, "status": "applied", "dose": advice["proposed"]}
+    assert doser.data[DD(1)] == advice["proposed"] and doser.pushed == [1]
+    assert state.proposal is None and state.status == "in_range"
+    assert state.history[-1] == {
+        "at": clock().isoformat(),
+        "from": 20.0,
+        "to": advice["proposed"],
+        "action": "applied",
+    }
+    # Applied: no longer pending, here or for reeftank
+    assert await regulator.async_apply_advice(advice["id"]) == {
+        "applied": False,
+        "status": "stale",
+    }
+    assert doser.pushed == [1]
+    assert await regulator.async_advise("aq1", "kh") == []
+    regulator.async_stop()
+
+
+async def test_apply_advice_refuses_an_outdated_proposal(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dose shown before a newer test is never the one applied; declined
+    (not applied), a proposal stays pending."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    day1, day2 = T0 + timedelta(days=1), T0 + timedelta(days=2)
+    _kh_tests(hass, kh, device, (T0, 8.0), (day1, 7.6))
+    (first,) = await regulator.async_advise("aq1", "kh")
+    # Declined on the device: nothing is called, the proposal stays
+    assert regulator.head_state(1).status == "proposal"
+
+    _kh_tests(hass, kh, device, (T0, 8.0), (day1, 7.6), (day2, 7.7))
+    (second,) = await regulator.async_advise("aq1", "kh")
+    assert second["status"] == "proposal"
+    assert second["id"] != first["id"] and second["proposed"] != first["proposed"]
+    assert await regulator.async_apply_advice(first["id"]) == {
+        "applied": False,
+        "status": "stale",
+    }
+    assert doser.pushed == [] and doser.data[DD(1)] == 20
+    assert regulator.head_state(1).proposal is not None
+    # The current one is still good
+    assert (await regulator.async_apply_advice(second["id"]))["applied"] is True
+    assert doser.data[DD(1)] == second["proposed"]
+    regulator.async_stop()
+
+
+async def test_dose_changed_by_hand_outdates_the_proposal(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dose set by hand on the doser after the proposal: what the user
+    was shown is not applied, and a new proposal starts from the new dose."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    _kh_tests(hass, kh, device, (T0, 8.0), (T0 + timedelta(days=1), 7.6))
+    (shown,) = await regulator.async_advise("aq1", "kh")
+    assert shown["current"] == 20.0
+
+    doser.data[DD(1)] = 30  # in the ReefBeat app, meanwhile
+    assert await regulator.async_apply_advice(shown["id"]) == {
+        "applied": False,
+        "status": "stale",
+    }
+    assert doser.pushed == [] and doser.data[DD(1)] == 30
+    # Worked out again from the dose the head has now
+    state = regulator.head_state(1)
+    assert state.proposal is not None and state.proposal.current == 30.0
+    (fresh,) = await regulator.async_advise("aq1", "kh")
+    assert fresh["current"] == 30.0 and fresh["id"] != shown["id"]
+
+    # Asked again after another change: the advice follows the doser by itself
+    doser.data[DD(1)] = 25
+    (again,) = await regulator.async_advise("aq1", "kh")
+    assert again["current"] == 25.0
+    result = await regulator.async_apply_advice(again["id"])
+    assert result["applied"] is True and doser.data[DD(1)] == again["proposed"]
+    regulator.async_stop()
+
+
+async def test_advise_confirmed_dose(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A result on target: the current dose is confirmed, nothing is sent.
+    The question alone brings the test in (here nothing listens to the
+    sensor: the regulator was not started)."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    state = regulator.head_state(1)
+    assert regulator.store.series("kh") == []
+    (advice,) = await regulator.async_advise("aq1", "kh")
+    assert [m.source for m in regulator.store.series("kh")] == ["reeftank"]
+    assert advice["status"] == "confirmed"
+    assert advice["current"] == advice["proposed"] == 20.0
+    assert advice["limited"] is False and advice["name"] is None
+
+    result = await regulator.async_apply_advice(advice["id"])
+    assert result == {"applied": False, "status": "confirmed", "dose": 20.0}
+    assert doser.pushed == []
+    assert state.proposal is None and state.history[-1]["action"] == "confirmed"
+
+
+async def test_advise_suspect_result(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A result that does not fit the history: test again, no dose."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    week1, week2 = T0 + timedelta(days=7), T0 + timedelta(days=14)
+    _kh_tests(hass, kh, device, (T0, 8.0), (week1, 7.3))
+    await regulator.async_start()
+    _kh_tests(hass, kh, device, (T0, 8.0), (week1, 7.3), (week2, 9.0))
+    (advice,) = await regulator.async_advise("aq1", "kh")
+    assert regulator.head_state(1).status == "retest_suggested"
+    assert advice["status"] == "suspect"
+    assert advice["current"] == 20.0 and advice["proposed"] is None
+    assert advice["id"] == "1:-"
+    assert await regulator.async_apply_advice(advice["id"]) == {
+        "applied": False,
+        "status": "stale",
+    }
+    assert doser.pushed == []
+    regulator.async_stop()
+
+
+async def _iodine_tank(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> tuple[R.DoseRegulator, FakeDoser, str, str]:
+    """Head 1 regulating iodine in an aquarium whose reeftank sensor counts
+    it in ppb, as reeftank does."""
+    regulator, doser, _clock, _kh, device = await _reeftank_tank(hass, monkeypatch)
+    doser.data[DD(1)] = 3
+    await regulator.async_set(1, "parameter", "i")
+    # 1 mL raises 0.004 mg/L in the 100 L of the tank
+    await regulator.async_set(1, "potency", 0.004)
+    assert regulator.head_state(1).settings.potency == 0.004
+    assert regulator.head_state(1).settings.target == 0.06  # ppm, mg/L
+    sensor = er.async_get(hass).async_get_or_create(
+        "sensor", "reeftank", "aq1_i", suggested_object_id="tank_i"
+    )
+    return regulator, doser, sensor.entity_id, device
+
+
+def _iodine_tests(
+    hass: HomeAssistant, entity_id: str, device: str, *tests: tuple[datetime, float]
+) -> None:
+    hass.states.async_set(
+        entity_id,
+        str(tests[-1][1]),
+        {
+            "reef_parameter": "i",
+            "aquarium": "aq1",
+            "unit_of_measurement": "ppb",
+            "device_ids": [device],
+            "measurements": [
+                {"at": at.isoformat(), "value": value, "parameter": "i"}
+                for at, value in tests
+            ],
+        },
+    )
+
+
+async def test_trace_elements_of_reeftank_are_read_in_ppm(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reeftank counts iodine in ppb, the regulation in ppm: 50 ppb there
+    is 0.05 here, and a correction goes back in ppb."""
+    regulator, _doser, iodine, device = await _iodine_tank(hass, monkeypatch)
+    week = T0 + timedelta(days=7)
+    _iodine_tests(hass, iodine, device, (T0, 60))
+    await regulator.async_start()
+    assert [m.value for m in regulator.store.series("i")] == [0.06]
+    assert regulator.reeftank_measurement("i") == 0.06
+    assert regulator.measured_value(1) == (0.06, "reeftank")
+    assert regulator.head_state(1).status == "dose_confirmed"
+
+    # 50 ppb a week later: a little below the target, a little more dosed
+    _iodine_tests(hass, iodine, device, (T0, 60), (week, 50))
+    (advice,) = await regulator.async_advise("aq1", "i")
+    assert [m.value for m in regulator.store.series("i")] == [0.06, 0.05]
+    assert not regulator.store.series("i")[-1].suspect
+    assert advice["status"] == "proposal"
+    assert advice["current"] == 3.0 and 3.0 < advice["proposed"] <= 3.6
+
+    # A result stored before the units were told apart is put right
+    regulator.store.series("i")[0].value = 60.0
+    assert regulator._sync_reeftank("i", hass.states.get(iodine))  # type: ignore[arg-type]
+    assert [m.value for m in regulator.store.series("i")] == [0.06, 0.05]
+
+    # Corrected from the head (in ppm): reeftank gets it in ppb
+    calls: list[dict[str, Any]] = []
+
+    async def _service(call: Any) -> None:
+        calls.append(dict(call.data))
+
+    hass.services.async_register("reeftank", "water_test_update", _service)
+    await regulator.async_update_measurement(1, week, value=0.055)
+    assert calls == [{"aquarium": "aq1", "parameter": "i", "at": week, "value": 55.0}]
+    regulator.async_stop()
+
+
+async def test_dose_advisor_is_offered_to_reeftank(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The advisor registered for reeftank finds the doser of the aquarium
+    among the entries, and leads an accepted advice back to its head."""
+    regulator, doser, _clock, kh, device = await _reeftank_tank(hass, monkeypatch)
+    _kh_tests(hass, kh, device, (T0, 8.0))
+    await regulator.async_start()
+    _kh_tests(hass, kh, device, (T0, 8.0), (T0 + timedelta(days=1), 7.6))
+    doser.regulation = regulator  # type: ignore[attr-defined]
+    hass.data[DOMAIN] = {"entry1": doser, "led": object()}
+
+    # No registry yet: nothing to withdraw
+    R.async_unregister_advisor(hass)
+    R.async_register_advisor(hass)
+    advisor = hass.data[R.DOSE_ADVISORS][DOMAIN]
+    (advice,) = await advisor["advise"]("aq1", "kh")
+    assert advice["id"].startswith("entry1:1:") and advice["status"] == "proposal"
+    assert await advisor["advise"]("aq2", "kh") == []
+
+    assert await advisor["apply"]("nobody:1:1.000-2.000") == {
+        "applied": False,
+        "status": "unknown",
+    }
+    result = await advisor["apply"](advice["id"])
+    assert result == {"applied": True, "status": "applied", "dose": advice["proposed"]}
+    assert doser.data[DD(1)] == advice["proposed"]
+
+    # Kept while a doser is set up, withdrawn with the last one; the
+    # advisors of the other integrations stay
+    hass.data[R.DOSE_ADVISORS]["aquamedic"] = {}
+    R.async_unregister_advisor(hass)
+    assert DOMAIN in hass.data[R.DOSE_ADVISORS]
+    del hass.data[DOMAIN]["entry1"]
+    R.async_unregister_advisor(hass)
+    assert hass.data[R.DOSE_ADVISORS] == {"aquamedic": {}}
+    regulator.async_stop()

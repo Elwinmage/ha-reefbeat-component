@@ -4,7 +4,8 @@ From the test results of a parameter and the volumes really dosed between
 them, estimate what the tank consumes, check a new result against what the
 history predicts, and propose a daily dose. Also: reading the tests of a
 reeftank chemistry sensor (the canonical home of a test) and what to change
-in a series to follow it.
+in a series to follow it, and the dose advice a doser gives reeftank for a
+test it just recorded.
 
 No Home Assistant import, no catalog: the parameter's data (target,
 tolerance, largest daily correction) is passed in.
@@ -35,6 +36,24 @@ MIN_INTERVAL_DAYS: Final[float] = 0.5
 PROPOSAL_DEADBAND: Final[float] = 0.05
 # Where a result recorded in reeftank comes from, in a series
 REEFTANK_SOURCE: Final[str] = "reeftank"
+# hass.data key the dosing integrations register their advisor under, for
+# reeftank to ask what dose a test leads to (shared by name: nothing is
+# imported from reeftank)
+DOSE_ADVISORS: Final[str] = "reeftech_dose_advisors"
+# Status of a head in assisted mode -> what its advice says
+ADVICE_STATUS: Final[dict[str, str]] = {
+    "proposal": "proposal",
+    "dose_confirmed": "confirmed",
+    "retest_suggested": "suspect",
+}
+# Units of the same kind, as parts of the one the regulation counts in (ppm)
+_PER_PPM: Final[dict[str, float]] = {
+    "ppm": 1.0,
+    "mg/l": 1.0,
+    "ppb": 0.001,
+    "µg/l": 0.001,
+    "ug/l": 0.001,
+}
 
 
 def as_dict(value: Any) -> dict[str, Any] | None:
@@ -373,10 +392,34 @@ def reeftank_linked(
     return cloud is not None and (link.get("provider"), link.get("uid")) == cloud
 
 
+def unit_factor(unit: Any, own: Any) -> float:
+    """What a value counted in ``unit`` is multiplied by to be in ``own``.
+
+    Reeftank counts the trace elements in ppb, the regulation in ppm. 1 when
+    a unit is unknown or the two are not of the same kind (dKH, ppt).
+    """
+    there = _PER_PPM.get(str(unit or "").strip().lower())
+    here = _PER_PPM.get(str(own or "").strip().lower())
+    if there is None or here is None:
+        return 1.0
+    return there / here
+
+
+def reeftank_factor(attributes: Mapping[str, Any], own_unit: Any) -> float:
+    """What a result of a reeftank chemistry sensor is multiplied by to be in
+    the unit the regulation counts the parameter in (``own_unit``)."""
+    return unit_factor(attributes.get("unit_of_measurement"), own_unit)
+
+
 def listed_tests(
-    attributes: Mapping[str, Any], parameter: str
+    attributes: Mapping[str, Any], parameter: str, own_unit: Any = None
 ) -> dict[int, tuple[datetime, float]]:
-    """Results a reeftank chemistry sensor lists, by second, bad ones dropped."""
+    """Results a reeftank chemistry sensor lists, by second, bad ones dropped.
+
+    Given in ``own_unit``, the unit the regulation counts the parameter in
+    (as the sensor gives them when None).
+    """
+    factor = 1.0 if own_unit is None else reeftank_factor(attributes, own_unit)
     listed: dict[int, tuple[datetime, float]] = {}
     for raw in as_list(attributes.get("measurements")):
         item = as_dict(raw) or {}
@@ -386,7 +429,8 @@ def listed_tests(
             continue
         if item.get("parameter", parameter) != parameter:
             continue
-        listed[int(at.timestamp())] = (at, float(value))
+        # Rounded: a converted value is the one typed, not a float beside it
+        listed[int(at.timestamp())] = (at, round(float(value) * factor, 9))
     return listed
 
 
@@ -419,3 +463,96 @@ def follow_reeftank(
     known = {int(m.at.timestamp()) for m in series}
     new = [listed[key] for key in sorted(listed) if key not in known]
     return changed, new
+
+
+# =============================================================================
+# Dose advice for reeftank
+# =============================================================================
+
+
+def proposal_token(proposal: Proposal) -> str:
+    """Names a proposal by what it changes: from which dose to which.
+
+    A proposal computed again to the same result is still the one the user
+    was shown; a different one (a newer test, other settings, a dose changed
+    on the doser) is not, and must not be applied in its place.
+    """
+    return f"{proposal.current:.3f}-{proposal.dose:.3f}"
+
+
+def dose_advice(
+    ident: str,
+    status: str,
+    proposal: Proposal | None,
+    current: float,
+    device: str,
+    head: int,
+    name: str | None,
+) -> dict[str, Any] | None:
+    """The advice of a head for a test recorded in reeftank, None without.
+
+    ``status`` is the head's own (``proposal``, ``dose_confirmed``,
+    ``retest_suggested``; any other gives no advice), ``current`` the dose
+    set on the doser, ``ident`` what names the head for its integration.
+    The id of the advice ends with the token of its proposal ("-" when it
+    proposes nothing): see ``split_advice_id``.
+    """
+    kind = ADVICE_STATUS.get(status)
+    if kind is None:
+        return None
+    advice: dict[str, Any] = {
+        "id": f"{ident}:-",
+        "status": kind,
+        "device": device,
+        "head": head,
+        "name": name,
+        "unit": "mL/d",
+        "current": current,
+        "proposed": None,
+        "limited": False,
+    }
+    if kind == "suspect":
+        return advice
+    if proposal is None:
+        return None
+    return {
+        **advice,
+        "id": f"{ident}:{proposal_token(proposal)}",
+        "current": proposal.current,
+        "proposed": proposal.dose,
+        "limited": proposal.limited,
+    }
+
+
+def split_advice_id(advice_id: str) -> tuple[str, str]:
+    """What names the head, and the token of the proposal, of an advice id."""
+    ident, _sep, token = advice_id.rpartition(":")
+    return ident, token
+
+
+def dose_moved(proposal: Proposal | None, current: float) -> bool:
+    """Whether the dose set on the doser (``current``) is no longer the one a
+    pending proposal started from: it was changed by hand meanwhile."""
+    return proposal is not None and not math.isclose(
+        current, proposal.current, abs_tol=0.005
+    )
+
+
+def apply_verdict(
+    status: str, proposal: Proposal | None, token: str, current: float | None = None
+) -> str | None:
+    """Why the proposal an advice names cannot be applied, None when it can.
+
+    ``stale`` when the head has no pending proposal, another one than the
+    advice was about, or when the dose now set on the doser (``current``,
+    when given) is not the one the proposal started from.
+    """
+    if (
+        proposal is None
+        or ADVICE_STATUS.get(status) not in ("proposal", "confirmed")
+        or proposal_token(proposal) != token
+    ):
+        return "stale"
+    if current is not None and dose_moved(proposal, current):
+        return "stale"
+    return None

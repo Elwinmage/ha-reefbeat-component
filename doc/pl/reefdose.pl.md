@@ -73,6 +73,8 @@ Ustawiasz cel (na przykład KH 8,4 dKH) i zapisujesz wyniki testów. Na podstawi
 
 Propozycja to zużycie w akwarium plus korekta: odchylenie od celu rozłożone na dni z **Rozłożenie korekty**, bez korekty w granicach **Tolerancja regulacji**. Różni się od bieżącej dawki najwyżej o **Maks. zmiana dawki** (domyślnie 20 %), a zmiana poniżej 5 % nie jest proponowana. Test zbyt odległy od oczekiwań daje *Zalecany ponowny test* zamiast propozycji.
 
+**Porada dawki dla ReefTank**: ReefTank może zapytać głowice, co wynika z testu, który zapisuje (`reeftank.water_test` wywołane z odpowiedzią albo `reeftank.dose_advice`): każda głowica regulowana na tę chemię odpowiada swoją aktualną dawką i tą, którą proponuje — albo że aktualna dawka jest potwierdzona, albo że test trzeba powtórzyć — a `reeftank.dose_apply` wysyła zaakceptowaną propozycję do dozownika, dokładnie tak jak **Zastosuj proponowaną dawkę**. W ten sposób urządzenie zapisujące testy ([Reef Colorimeter](https://github.com/Elwinmage/reef-colorimeter)) pokazuje nową dawkę i pozwala ją od razu zaakceptować; odrzucona propozycja pozostaje tutaj w oczekiwaniu. Propozycja, która nie jest już tą oczekującą (nowszy test, inna dawka ustawiona w międzyczasie), jest odrzucana. ReefTank liczy jod i żelazo w ppb, regulacja w ppm (mg/L): ich wyniki są przeliczane przy odbiorze, a w drugą stronę przy korekcie z głowicy.
+
 > [!NOTE]
 > Przy głowicach zgrupowanych (Red Sea Complete Reef Care) regulować można tylko głowicę 1, w dozowaniu wspomaganym na wapń: dozownik wylicza z niej pozostałe głowice.
 

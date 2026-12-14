@@ -14,6 +14,29 @@
   left as you made it. A copy imported by URL before (in
   `blueprints/automation/Elwinmage/`) is kept up to date too, never created.
 
+### Dose regulation: the dose proposed to whoever records the test
+
+- ReefTank can now ask the heads what a test it records leads to, and send an
+  accepted dose back: the integration registers a *dose advisor* for it
+  (`hass.data["reeftech_dose_advisors"]["redsea"]`, nothing imported from
+  ReefTank, which stays optional). `reeftank.water_test` called with a response
+  and `reeftank.dose_advice` return, for each head regulated on the chemistry,
+  its current dose and the proposed one (or *dose confirmed*, or *test again*
+  for a suspect result); `reeftank.dose_apply` applies an accepted proposal as
+  **Apply proposed dose** does. The Reef Colorimeter uses it to show the new
+  dose on its screen and let you accept it there. Needs a ReefTank version with
+  these actions.
+- A proposal is named by what it changes (from which dose to which): one that is
+  no longer the pending one — a newer test, another dose set meanwhile, already
+  applied or dismissed — is refused, nothing is sent to the doser.
+- **Fix — iodine and iron recorded in ReefTank**: ReefTank counts them in ppb,
+  the regulation in ppm (mg/L), and the results were read as they were: 60 ppb
+  of iodine reached the head as 60 mg/L. They are now converted on the way in
+  (the unit of the ReefTank sensor is read), and back when a result is corrected
+  from the head. Results already taken in with the wrong scale are put right at
+  the next sync. KH, calcium, magnesium, potassium, nitrate and phosphate were
+  not concerned.
+
 ### Dose regulation: tests recorded in ReefTank, and the current dose confirmed
 
 - A test recorded in a ReefTank aquarium (`reeftank.water_test`, or the

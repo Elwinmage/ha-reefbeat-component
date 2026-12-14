@@ -6,6 +6,7 @@ of this file with the module they hold (scripts/sync_regulation_core.py).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -169,3 +170,140 @@ def test_estimate_and_suspect_edges() -> None:
     # Without an estimate or a tolerance, nothing is suspect
     assert not C.is_suspect(_m(0, 8.0), 12.0, T0, None, 0.0, 0.1, 0.2)
     assert not C.is_suspect(_m(0, 8.0), 12.0, T0, 2.0, 0.0, 0.1, 0.0)
+
+
+# =============================================================================
+# Units of a reeftank result
+# =============================================================================
+
+
+@pytest.mark.parametrize(
+    ("unit", "own", "factor"),
+    [
+        ("ppb", "ppm", 0.001),  # trace elements: reeftank in ppb, here in ppm
+        ("ppm", "ppb", 1000.0),
+        ("µg/L", "mg/L", 0.001),
+        (" PPB ", "ppm", 0.001),
+        ("ppm", "ppm", 1.0),
+        ("dKH", "dKH", 1.0),  # not of that kind: taken as given
+        ("ppt", "ppm", 1.0),
+        (None, "ppm", 1.0),
+        ("ppb", None, 1.0),
+    ],
+)
+def test_unit_factor(unit: str | None, own: str | None, factor: float) -> None:
+    assert C.unit_factor(unit, own) == pytest.approx(factor)
+    assert C.reeftank_factor({"unit_of_measurement": unit}, own) == pytest.approx(
+        factor
+    )
+
+
+def test_listed_tests_in_the_unit_of_the_regulation() -> None:
+    """Iodine: 60 ppb in reeftank is 0.06 ppm for the regulation."""
+    attributes = {
+        "unit_of_measurement": "ppb",
+        "measurements": [
+            {"at": T0.isoformat(), "value": 60, "parameter": "i"},
+            {"at": (T0 + timedelta(days=7)).isoformat(), "value": 47, "parameter": "i"},
+        ],
+    }
+    listed = C.listed_tests(attributes, "i", "ppm")
+    assert [value for _at, value in listed.values()] == [0.06, 0.047]
+    # Without a unit of its own, a caller gets them as the sensor has them
+    assert [v for _at, v in C.listed_tests(attributes, "i").values()] == [60.0, 47.0]
+    # Same unit on both sides: nothing changes
+    kh = {
+        "unit_of_measurement": "dKH",
+        "measurements": [{"at": T0.isoformat(), "value": 8.2}],
+    }
+    assert [v for _at, v in C.listed_tests(kh, "kh", "dKH").values()] == [8.2]
+
+
+# =============================================================================
+# Dose advice for reeftank
+# =============================================================================
+
+
+def test_proposal_token_names_the_change() -> None:
+    proposal = _propose(measured=7.6)
+    assert C.proposal_token(proposal) == f"20.000-{proposal.dose:.3f}"
+    # Computed again later to the same doses: the same proposal
+    again = replace(proposal, at=T0 + timedelta(hours=3))
+    assert C.proposal_token(again) == C.proposal_token(proposal)
+    # Another dose on the doser, or another result: another proposal
+    assert C.proposal_token(_propose(measured=7.6, current_dose=21.0)) != (
+        C.proposal_token(proposal)
+    )
+    assert C.proposal_token(_propose(measured=7.8)) != C.proposal_token(proposal)
+
+
+def test_dose_advice_of_a_proposal() -> None:
+    proposal = _propose(measured=7.6)
+    advice = C.dose_advice(
+        "2", "proposal", proposal, 20.0, "ReefDose 4", 2, "KH/Alkalinity"
+    )
+    assert advice is not None
+    assert advice == {
+        "id": f"2:{C.proposal_token(proposal)}",
+        "status": "proposal",
+        "device": "ReefDose 4",
+        "head": 2,
+        "name": "KH/Alkalinity",
+        "unit": "mL/d",
+        "current": 20.0,
+        "proposed": proposal.dose,
+        "limited": proposal.limited,
+    }
+    assert proposal.dose > 20.0
+    assert C.split_advice_id(advice["id"]) == ("2", C.proposal_token(proposal))
+    # The id may hold more than a head number in front
+    assert C.split_advice_id(f"did:3:{C.proposal_token(proposal)}") == (
+        "did:3",
+        C.proposal_token(proposal),
+    )
+
+
+def test_dose_advice_confirmed_suspect_and_none() -> None:
+    kept = C.confirmation(_propose(measured=8.0))
+    advice = C.dose_advice("1", "dose_confirmed", kept, 20.0, "Doser", 1, None)
+    assert advice is not None
+    assert advice["status"] == "confirmed"
+    assert advice["current"] == advice["proposed"] == 20.0
+    assert advice["name"] is None
+
+    # Test to do again: the current dose, nothing proposed, nothing to apply
+    suspect = C.dose_advice("1", "retest_suggested", None, 20.0, "Doser", 1, None)
+    assert suspect is not None
+    assert suspect["status"] == "suspect"
+    assert suspect["current"] == 20.0 and suspect["proposed"] is None
+    assert suspect["id"] == "1:-"
+    # Even with a proposal left from before the suspect result
+    leftover = C.dose_advice("1", "retest_suggested", kept, 20.0, "Doser", 1, None)
+    assert leftover is not None and leftover["proposed"] is None
+
+    # Nothing to say: in range, waiting, not configured, off, bundle
+    for status in ("in_range", "waiting_data", "not_configured", "off", "bundle"):
+        assert C.dose_advice("1", status, kept, 20.0, "Doser", 1, None) is None
+    # A status without its proposal
+    assert C.dose_advice("1", "proposal", None, 20.0, "Doser", 1, None) is None
+
+
+def test_apply_verdict() -> None:
+    proposal = _propose(measured=7.6)
+    token = C.proposal_token(proposal)
+    assert C.apply_verdict("proposal", proposal, token) is None
+    assert C.apply_verdict("dose_confirmed", proposal, token) is None
+    # Applied or dismissed meanwhile, or a newer test proposing another dose
+    assert C.apply_verdict("in_range", None, token) == "stale"
+    assert C.apply_verdict("proposal", _propose(measured=7.8), token) == "stale"
+    # The last test became suspect, the regulation was switched off
+    assert C.apply_verdict("retest_suggested", proposal, token) == "stale"
+    assert C.apply_verdict("off", proposal, token) == "stale"
+    # A suspect advice proposes nothing
+    assert C.apply_verdict("proposal", proposal, "-") == "stale"
+    # The dose set on the doser is no longer the one the proposal started from
+    assert C.apply_verdict("proposal", proposal, token, 20.0) is None
+    assert C.apply_verdict("proposal", proposal, token, 20.004) is None  # float noise
+    assert C.apply_verdict("proposal", proposal, token, 22.0) == "stale"
+    assert C.dose_moved(proposal, 22.0) and not C.dose_moved(proposal, 20.0)
+    assert not C.dose_moved(None, 22.0)
