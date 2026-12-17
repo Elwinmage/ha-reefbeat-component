@@ -217,6 +217,56 @@ async def test_stale_devices_are_removed_at_setup(
     await hass.async_block_till_done()
 
 
+async def test_heads_made_before_v2_are_removed_at_setup(
+    hass: HomeAssistant, dose_hwid: str, local_dose_config_entry: MockConfigEntry
+) -> None:
+    """Issue #166 as reported: each head in double, impossible to delete.
+
+    Before v2.0.0 a head was `(DOMAIN, <hwid>, "head_<n>")`. Those devices
+    stayed, renamed as the current ones are, with the entities that no longer
+    exist - here the container volume, a sensor then and a number since.
+    """
+    entry = local_dose_config_entry
+    entry.add_to_hass(hass)
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    old_heads = [
+        dev_reg.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={cast(Any, (DOMAIN, dose_hwid, f"head_{n}"))},
+            name=f"{entry.title}_head_{n}",
+        )
+        for n in range(1, 5)
+    ]
+    leftovers = [
+        ent_reg.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{entry.title}_save_initial_container_volume_head_{n}",
+            config_entry=cast(Any, entry),
+            device_id=old_heads[n - 1].id,
+        )
+        for n in range(1, 5)
+    ]
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+    assert {next(iter(device.identifiers)) for device in devices} == {
+        (DOMAIN, dose_hwid)
+    } | {(DOMAIN, f"{dose_hwid}_head_{n}") for n in range(1, 5)}
+    assert all(ent_reg.async_get(ent.entity_id) is None for ent in leftovers)
+    # The number that replaced the sensor is on the current head
+    number = ent_reg.async_get_entity_id(
+        "number", DOMAIN, f"{entry.title}_save_initial_container_volume_head_1"
+    )
+    assert number is not None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
 def _stale_setup(
     hass: HomeAssistant, stored: str | None = "hw-1"
 ) -> tuple[MockConfigEntry, Any, dr.DeviceEntry, er.RegistryEntry]:
@@ -302,6 +352,17 @@ async def test_cloud_account_and_group_are_left_alone(
 
     assert entry.data == before
     assert dr.async_get(hass).async_get(device.id) is not None
+
+
+async def test_identifier_in_three_parts_is_stale(hass: HomeAssistant) -> None:
+    """The heads and pumps made before v2.0.0, whatever their id."""
+    entry, coordinator, _stale, _entity = _stale_setup(hass)
+    old_head = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={cast(Any, (DOMAIN, "hw-1", "head_1"))},
+    )
+
+    assert integration._is_stale_device(coordinator, old_head)
 
 
 async def test_device_without_identifiers_is_not_stale(hass: HomeAssistant) -> None:

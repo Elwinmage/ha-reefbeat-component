@@ -673,9 +673,16 @@ def _device_coordinator(hass: HomeAssistant, device: Any) -> Any | None:
 def _is_stale_device(coordinator: Any, device: dr.DeviceEntry) -> bool:
     """Whether a registry device is no longer one of the coordinator's.
 
-    A coordinator names its device ``<id>`` and its sub-devices (heads, pumps,
-    aquariums) ``<id>_...``. A device of its entry named otherwise was made
-    under an earlier identifier of the same device.
+    A coordinator names its device ``(DOMAIN, <id>)`` and its sub-devices
+    (heads, pumps, aquariums) ``(DOMAIN, <id>_...)``. A device of its entry
+    named otherwise was made under an earlier identifier of the same device:
+
+    - another id (see ``_remember_hwid``);
+    - the three-part identifier ``(DOMAIN, <id>, "head_<n>")`` the heads of a
+      ReefDose had before v2.0.0 (``"pump_<n>"`` for the pumps of a ReefRun).
+      Those devices kept the entities that no longer exist, and the heads,
+      renamed since as the current ones are (``_migrate_head_device_names``),
+      show as doubles of them (#166).
     """
     own = {
         str(identifier[1])
@@ -684,16 +691,18 @@ def _is_stale_device(coordinator: Any, device: dr.DeviceEntry) -> bool:
         )
         if identifier[0] == DOMAIN
     }
+    # Typed as pairs by Home Assistant, which loads whatever was stored
     idents = [
-        str(identifier[1])
-        for identifier in device.identifiers
+        identifier
+        for identifier in cast(set[tuple[str, ...]], device.identifiers)
         if identifier[0] == DOMAIN
     ]
     if not own or not idents:
         return False
     return not any(
-        ident == base or ident.startswith(f"{base}_")
-        for ident in idents
+        len(identifier) == 2
+        and (identifier[1] == base or identifier[1].startswith(f"{base}_"))
+        for identifier in idents
         for base in own
     )
 

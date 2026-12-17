@@ -4,19 +4,21 @@
 
 ### Fix: devices in double, impossible to delete (#166)
 
-- A device that answered without giving its hardware id when it was set up —
-  `/device-info` refused while it restarts or installs a firmware — was named
-  after its entry title in the device registry. A second set of devices
-  appeared (a ReefDose and each of its heads, a ReefRun and its pumps), and
-  the set left without the entities stayed there. The hardware id is now kept
-  in the config entry and used whenever the device does not give it.
-- The devices left under an earlier identifier are removed when the
-  integration starts, with the entities no longer provided they may still
-  hold. A device carrying an entity still provided is kept.
-- Such a device can also be deleted by hand from its page, where Home
-  Assistant answered "Failed to remove device entry, rejected by integration"
-  as soon as an entity was left on it. A device still in use keeps refusing
-  deletion.
+- An installation older than v2.0.0 kept the devices its ReefDose heads and
+  ReefRun pumps had then. Those of the heads, named since as the current ones
+  are, showed as doubles of them. They held the entities that no longer exist
+  (the container volume sensor of a head, a number since v2.0.0), so Home
+  Assistant refused to delete them: "Failed to remove device entry, rejected
+  by integration". They are now removed when the integration starts, with
+  those entities.
+- So are the devices left by a setup on which the device did not give its
+  hardware id (`/device-info` refused while it restarts or installs a
+  firmware): it was then named after its entry title, and a second set of
+  devices appeared. The hardware id is now kept in the config entry and used
+  whenever the device does not give it.
+- A device carrying an entity still provided is never removed. A device left
+  aside can also be deleted by hand from its page, even with entities no
+  longer provided; one still in use keeps refusing deletion.
 
 ### Fix: `redsea.reset_maintenance` on a device named after its hardware id
 
