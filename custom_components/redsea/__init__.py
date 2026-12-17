@@ -40,6 +40,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
@@ -50,6 +51,7 @@ from .catalog_sections import async_setup_catalogs, async_unload_catalogs
 from .const import (
     BLUEPRINT_SOURCES,
     CONF_GROUP_MEMBERS,
+    CONF_HWID,
     CONFIG_FLOW_CLOUD_USERNAME,
     CONFIG_FLOW_HW_MODEL,
     CONFIG_FLOW_IP_ADDRESS,
@@ -87,6 +89,7 @@ from .coordinator import (
     ReefRunCoordinator,
     ReefVirtualLedCoordinator,
     ReefWaveCoordinator,
+    device_info_as_dict,
 )
 from .dose_regulation import (
     DoseRegulator,
@@ -265,6 +268,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _release(coordinator)
         raise ConfigEntryNotReady(f"Failed to set up {entry.title}: {err}") from err
 
+    # The hardware id names the device in the device registry: kept, it still
+    # does on a setup where the device does not give it.
+    with suppress(Exception):
+        _remember_hwid(hass, entry, coordinator)
+
     # Per-entry persistent storage for user-driven maintenance tasks.
     # Loaded eagerly so platforms read fully-populated state at setup time.
     maintenance_store = MaintenanceStore(hass, entry.entry_id)
@@ -426,6 +434,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if isinstance(coordinator, (ReefControlCoordinator, ReefPowerCoordinator)):
         with suppress(Exception):
             _purge_retired_entities(hass, entry, coordinator)
+
+    # Devices left under an earlier identifier of this device (once every
+    # platform has put its entities on the current ones).
+    with suppress(Exception):
+        _purge_stale_devices(hass, entry, coordinator)
 
     # Best-effort cosmetic migration; doesn't affect identifiers or entities.
     with suppress(Exception):
@@ -616,18 +629,140 @@ def _purge_retired_entities(
             registry.async_remove(ent.entity_id)
 
 
+def _remember_hwid(hass: HomeAssistant, entry: ConfigEntry, coordinator: Any) -> None:
+    """Keep the hardware id the device gave in the config entry.
+
+    The id names the device and its sub-devices in the device registry
+    (``model_id``). A device can answer without giving it - ``/device-info``
+    refused while it restarts or installs a firmware: named after the entry
+    title instead, it got a second set of registry devices (issue #166). The
+    kept id is used then.
+
+    A cloud account and a group of LEDs are named after their entry title.
+    """
+    if isinstance(coordinator, (ReefBeatCloudCoordinator, ReefVirtualLedCoordinator)):
+        return
+    hwid = coordinator.device_hwid
+    if hwid is None or entry.data.get(CONF_HWID) == hwid:
+        return
+    # The update listener is added at the end of the setup: no reload here
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HWID: hwid})
+
+
+def _device_coordinator(hass: HomeAssistant, device: Any) -> Any | None:
+    """Coordinator of the config entry a registry device (or child device)
+    belongs to.
+
+    Home Assistant 2026.10 gives a device a single config entry
+    (``config_entry_id``) and deprecates the ``config_entries`` set, which
+    stops working in 2027.10. Older versions only have the set.
+    """
+    coordinators = hass.data.get(DOMAIN, {})
+    owner = getattr(device, "config_entry_id", None)
+    entry_ids = (
+        [owner]
+        if owner is not None
+        else list(getattr(device, "config_entries", None) or ())
+    )
+    return next(
+        (coordinators[entry_id] for entry_id in entry_ids if entry_id in coordinators),
+        None,
+    )
+
+
+def _is_stale_device(coordinator: Any, device: dr.DeviceEntry) -> bool:
+    """Whether a registry device is no longer one of the coordinator's.
+
+    A coordinator names its device ``<id>`` and its sub-devices (heads, pumps,
+    aquariums) ``<id>_...``. A device of its entry named otherwise was made
+    under an earlier identifier of the same device.
+    """
+    own = {
+        str(identifier[1])
+        for identifier in device_info_as_dict(coordinator.device_info).get(
+            "identifiers", ()
+        )
+        if identifier[0] == DOMAIN
+    }
+    idents = [
+        str(identifier[1])
+        for identifier in device.identifiers
+        if identifier[0] == DOMAIN
+    ]
+    if not own or not idents:
+        return False
+    return not any(
+        ident == base or ident.startswith(f"{base}_")
+        for ident in idents
+        for base in own
+    )
+
+
+def _device_in_use(hass: HomeAssistant, device: dr.DeviceEntry) -> bool:
+    """Whether an entity the integration provides right now is on the device."""
+    provided = {
+        entity_id
+        for platform in async_get_platforms(hass, DOMAIN)
+        for entity_id in platform.entities
+    }
+    return any(
+        ent.entity_id in provided
+        for ent in er.async_entries_for_device(
+            er.async_get(hass), device.id, include_disabled_entities=True
+        )
+    )
+
+
+def _purge_stale_devices(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: Any
+) -> None:
+    """Remove the devices of the entry left under an earlier identifier.
+
+    Whichever set of devices the entities are not on stays in the registry
+    (see ``_remember_hwid``), at times with entities no longer provided, which
+    made it impossible to delete by hand (issue #166). Home Assistant removes
+    those entities with the device.
+
+    Only for a device named after its hardware id: named after its title for
+    want of an id, the devices left aside would be its real ones.
+    """
+    if isinstance(coordinator, (ReefBeatCloudCoordinator, ReefVirtualLedCoordinator)):
+        return
+    if not (coordinator.device_hwid or entry.data.get(CONF_HWID)):
+        return
+    dev_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        if _is_stale_device(coordinator, device) and not _device_in_use(hass, device):
+            _LOGGER.info(
+                "Removing stale device %s %s of %s",
+                device.name,
+                sorted(device.identifiers),
+                entry.title,
+            )
+            dev_reg.async_remove_device(device.id)
+
+
 async def async_remove_config_entry_device(
     hass: HomeAssistant, config_entry: ConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
-    """Allow deleting a device from the UI only once no entities are left on it.
+    """Allow deleting from the UI a device the integration no longer uses.
 
-    Devices still in use keep refusing deletion. Empty ones - e.g. the
-    pre-v2.0.0 RSRUN pump sub-devices whose entities moved to the new-format
-    sub-devices - can then be removed without deleting the whole entry.
+    A device with no entity left can go - e.g. the pre-v2.0.0 RSRUN pump
+    sub-devices whose entities moved to the new-format sub-devices. So can a
+    device left under an earlier identifier (see ``_is_stale_device``) whose
+    entities are all no longer provided: Home Assistant removes them with it.
+    A device still in use keeps refusing deletion.
     """
     ent_reg = er.async_get(hass)
-    return not er.async_entries_for_device(
+    if not er.async_entries_for_device(
         ent_reg, device_entry.id, include_disabled_entities=True
+    ):
+        return True
+    coordinator = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
+    return (
+        isinstance(coordinator, ReefBeatCoordinator)
+        and _is_stale_device(coordinator, device_entry)
+        and not _device_in_use(hass, device_entry)
     )
 
 
@@ -870,43 +1005,43 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if ha_device is None:
             return {"error": "Unknown device_id"}
 
-        # Resolve the redsea identifier "<serial>" or "<serial>_head_N" /
-        # "<serial>_pump_N" from the device's identifiers tuple.
-        serial: str | None = None
+        # Resolve the redsea identifier "<id>" or "<id>_head_N" / "<id>_pump_N"
+        # from the device's identifiers tuple.
+        ident_base: str | None = None
         sub_id = 0
         for domain, ident in ha_device.identifiers:
             if domain != DOMAIN:
                 continue
-            # Sub-device identifier: <serial>_head_<n> or <serial>_pump_<n>
+            # Sub-device identifier: <id>_head_<n> or <id>_pump_<n>
             for kind in ("head", "pump"):
                 token = f"_{kind}_"
                 if token in ident:
                     base, _, tail = ident.rpartition(token)
                     if tail.isdigit():
-                        serial = base
+                        ident_base = base
                         sub_id = int(tail)
                         break
             else:
-                serial = ident
-            if serial:
+                ident_base = ident
+            if ident_base:
                 break
 
-        if serial is None:
+        if ident_base is None:
             return {"error": "Device is not part of redsea"}
 
-        # Locate the coordinator owning this serial (any entry_id).
-        coordinator = None
-        for entry_data in hass.data.get(DOMAIN, {}).values():
-            if getattr(entry_data, "serial", None) == serial:
-                coordinator = entry_data
-                break
+        # The coordinator of the device is the one of its config entry. Not
+        # the one whose serial is the identifier: a device is named after its
+        # hardware id in the registry, when the serial of its coordinator -
+        # which its maintenance tasks are kept under - is its entry title.
+        coordinator = _device_coordinator(hass, ha_device)
         if coordinator is None:
-            return {"error": f"No active coordinator for serial '{serial}'"}
+            return {"error": f"No active coordinator for serial '{ident_base}'"}
 
         store: MaintenanceStore | None = getattr(coordinator, "maintenance", None)
         if store is None:
             return {"error": "Maintenance store unavailable"}
 
+        serial = str(coordinator.serial)
         now = await store.async_reset(serial, sub_id, task_key)
         return {"reset_at": now.isoformat(), "serial": serial, "sub_id": sub_id}
 

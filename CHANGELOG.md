@@ -2,6 +2,31 @@
 
 ## MODIFICATIONS
 
+### Fix: devices in double, impossible to delete (#166)
+
+- A device that answered without giving its hardware id when it was set up —
+  `/device-info` refused while it restarts or installs a firmware — was named
+  after its entry title in the device registry. A second set of devices
+  appeared (a ReefDose and each of its heads, a ReefRun and its pumps), and
+  the set left without the entities stayed there. The hardware id is now kept
+  in the config entry and used whenever the device does not give it.
+- The devices left under an earlier identifier are removed when the
+  integration starts, with the entities no longer provided they may still
+  hold. A device carrying an entity still provided is kept.
+- Such a device can also be deleted by hand from its page, where Home
+  Assistant answered "Failed to remove device entry, rejected by integration"
+  as soon as an entity was left on it. A device still in use keeps refusing
+  deletion.
+
+### Fix: `redsea.reset_maintenance` on a device named after its hardware id
+
+- The service answered "No active coordinator for serial '<hardware id>'" for
+  a device, a head or a pump the device registry names after its hardware id
+  (the usual case): it looked for a coordinator whose serial was that id, when
+  the serial is the entry title. The coordinator is now the one of the
+  device's config entry, and the task is reset under its serial, where the
+  maintenance entities read it. The `serial` of the answer is that serial.
+
 ### Blueprints installed with the integration
 
 - The blueprints shipped with redsea — `redsea_alerts`, and the heater test

@@ -7,6 +7,7 @@ Covers the pure helpers (`compute_days_left`, `is_overdue`), the persistent
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -524,6 +525,87 @@ async def test_service_reset_pump_subdevice(hass: HomeAssistant) -> None:
 
     assert response["serial"] == "SERIAL-RUN"
     assert response["sub_id"] == 2
+
+
+@pytest.mark.asyncio
+async def test_service_reset_device_named_after_its_hardware_id(
+    hass: HomeAssistant,
+) -> None:
+    """The registry names a device after its hardware id, when its tasks are
+    kept under the serial of its coordinator (the entry title)."""
+    coord, device_id = await _bootstrap_service(hass, "My doser", "0123456789ab_head_2")
+
+    response = await hass.services.async_call(
+        redsea_pkg.DOMAIN,
+        "reset_maintenance",
+        {"device_id": device_id, "task_key": "dose_heads_replace"},
+        blocking=True,
+        return_response=True,
+    )
+    assert isinstance(response, dict)
+
+    assert response["serial"] == "My doser"
+    assert response["sub_id"] == 2
+    # The slot the entities of the head read, not one named after the hwid
+    assert (
+        coord.maintenance.get_last_reset("My doser", 2, "dose_heads_replace")
+        is not None
+    )
+    assert (
+        coord.maintenance.get_last_reset("0123456789ab", 2, "dose_heads_replace")
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_service_reset_head_of_a_reefdose(
+    hass: HomeAssistant, local_dose_config_entry: MockConfigEntry
+) -> None:
+    """On a ReefDose set up for real, from the device of one of its heads."""
+    entry = local_dose_config_entry
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    # What made the service fail: the identifier is not the serial
+    assert coordinator.model_id != coordinator.serial
+    head = next(
+        device
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
+        if (DOMAIN, f"{coordinator.model_id}_head_1") in device.identifiers
+    )
+    store = coordinator.maintenance
+    assert store.get_last_reset(coordinator.serial, 1, "dose_heads_replace") is None
+
+    response = await hass.services.async_call(
+        redsea_pkg.DOMAIN,
+        "reset_maintenance",
+        {"device_id": head.id, "task_key": "dose_heads_replace"},
+        blocking=True,
+        return_response=True,
+    )
+    assert isinstance(response, dict)
+
+    assert response["serial"] == coordinator.serial
+    assert response["sub_id"] == 1
+    assert store.get_last_reset(coordinator.serial, 1, "dose_heads_replace") is not None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def test_device_coordinator_before_single_owner_devices(hass: HomeAssistant) -> None:
+    """Home Assistant < 2026.10: a device lists the config entries it is in."""
+    coord = object()
+    hass.data.setdefault(DOMAIN, {})["entry-1"] = coord
+
+    shared = SimpleNamespace(config_entries={"entry-0", "entry-1"})
+    assert redsea_pkg._device_coordinator(hass, cast(Any, shared)) is coord
+    # A device of no entry at all
+    assert redsea_pkg._device_coordinator(hass, cast(Any, SimpleNamespace())) is None
 
 
 @pytest.mark.asyncio

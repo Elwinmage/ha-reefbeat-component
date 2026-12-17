@@ -45,6 +45,7 @@ from homeassistant.util.event_type import EventType
 from .cloud_devices import IpTracker
 from .const import (
     CONF_GROUP_MEMBERS,
+    CONF_HWID,
     CONFIG_FLOW_CLOUD_PASSWORD,
     CONFIG_FLOW_CLOUD_USERNAME,
     CONFIG_FLOW_CONFIG_TYPE,
@@ -441,12 +442,29 @@ class ReefBeatCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return str(model) if model is not None else self._hw
 
     @property
-    def model_id(self) -> str:
-        """Stable model identifier (used for device registry identifiers)."""
+    def device_hwid(self) -> str | None:
+        """Hardware id the device gave on this setup, None when it gave none.
+
+        The ``hwid`` of ``/device-info``, or the ``uuid`` of ``/`` on the
+        firmwares that have no hwid.
+        """
         res = self.get_data("$.sources[?(@.name=='/device-info')].data.hwid", True)
         if res in (None, "null"):
             res = self.get_data("$.sources[?(@.name=='/')].data.uuid", True)
-        return str(res) if res is not None else self._title
+        return str(res) if res not in (None, "") else None
+
+    @property
+    def model_id(self) -> str:
+        """Stable model identifier (used for device registry identifiers).
+
+        The id the device gives, else the last one it gave (kept in the config
+        entry, see ``CONF_HWID``), else the entry title. Without the kept id, a
+        device that answers without identifying itself - ``/device-info``
+        refused while it restarts or installs a firmware - got a second set of
+        registry devices under its title (issue #166).
+        """
+        res = self.device_hwid or self._entry.data.get(CONF_HWID)
+        return str(res) if res else self._title
 
     @property
     def board(self) -> str:

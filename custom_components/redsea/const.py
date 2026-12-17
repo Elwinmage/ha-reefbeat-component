@@ -95,6 +95,9 @@ IP_UPDATE_MODES: Final[list[str]] = [IP_UPDATE_AUTO, IP_UPDATE_REPAIR, IP_UPDATE
 # Repair issue raised in IP_UPDATE_REPAIR mode
 ISSUE_IP_CHANGED: Final[str] = "ip_changed"
 CONFIG_FLOW_HW_MODEL: Final[str] = "hw_model"
+# Last hardware id the device gave (/device-info hwid, or / uuid): kept so a
+# device that answers without identifying itself keeps its registry devices
+CONF_HWID: Final[str] = "hwid"
 CONFIG_FLOW_SCAN_INTERVAL: Final[str] = "scan_interval"
 CONFIG_FLOW_INTENSITY_COMPENSATION: Final[str] = "intensity_compensation"
 CONFIG_FLOW_CONFIG_TYPE: Final[str] = "live_config_update"

@@ -298,6 +298,7 @@ def _hub(dashboard: Any, hass_data: dict[str, Any]) -> Any:
     )
     coord.my_api.get_data.side_effect = lambda path, *a, **k: _read(dashboard, path)
     coord._title = "HUB"  # model_id/serial fall back on the title
+    coord._entry = MagicMock(data={})  # no hardware id kept
     coord._hass = MagicMock(data={"redsea": hass_data})
     coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
     coord.async_update_listeners = MagicMock()  # type: ignore[method-assign]
@@ -311,6 +312,7 @@ def _power(dashboard: Any, hwid: str = "PW") -> Any:
     coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
     coord.async_update_listeners = MagicMock()  # type: ignore[method-assign]
     coord._title = hwid  # model_id falls back on the title
+    coord._entry = MagicMock(data={})  # no hardware id kept
     return coord
 
 
