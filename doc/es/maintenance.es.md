@@ -76,9 +76,13 @@ control deslizante en línea para cambiar su intervalo.
 ## Notificaciones: el blueprint de alertas
 
 La integración no notifica por sí misma, y es intencionado: a quién avisar,
-cuándo y cómo es cosa tuya. De eso se encarga el blueprint **ReefBeat watch**
-incluido en el repositorio, que cubre también los modos anómalos, las
-calibraciones vencidas, las baterías bajas y los aparatos inalcanzables.
+cuándo y cómo es cosa tuya. De las tareas vencidas, calibraciones incluidas, y
+de los aparatos inalcanzables avisa el blueprint
+[Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints),
+común a todo el ecosistema. El blueprint **ReefBeat watch** incluido con la
+integración cubre lo propio de los aparatos Red Sea: los modos anómalos, los
+problemas que señalan los aparatos, sus mensajes de alerta, las baterías bajas
+y el avance desbocado.
 
 ### Instalación
 
@@ -97,17 +101,15 @@ blueprint → ReefBeat watch (redsea)*.
 
 ### Configuración
 
-Solo el primer campo es obligatorio:
+Solo hay que rellenar los destinatarios:
 
 | Sección | Función |
 | ------- | ------- |
-| **Destinos de notificación** | Los móviles a avisar, elegidos en el selector de dispositivos. El servicio `notify.mobile_app_*` se resuelve por ti. Se puede indicar un canal de notificación Android (`ReefBeat` por defecto). |
-| **Mantenimiento vencido** | Avisa cuando una tarea supera su vencimiento. La opción *Respetar los interruptores de notificación por tarea* (activada por defecto) hace que la automatización obedezca a las entidades `switch.*_notify`: silenciar una tarea en la tarjeta silencia también la automatización. |
-| **Modo anómalo** | Avisa cuando un aparato sale de su modo esperado. `off_grace_minutes` (5 por defecto) evita falsas alertas durante un ciclo de alimentación o una intervención manual breve. |
-| **Calibración vencida** | Cabezales de ReefDose y calibraciones de skimmer ReefRun. |
-| **Retraso de calibración de sondas (RSRUN)** | Sondas de copa llena y de sobre-espumado de los skimmers ReefRun. |
-| **Mensaje de alerta del aparato** | Retransmite los mensajes de alerta emitidos por los propios aparatos. |
-| **Batería baja** / **Aparato inalcanzable** | Sin sorpresas. |
+| **Destinos de notificación** | Los destinatarios: entidades notify — un teléfono, un grupo de notificación creado como ayudante, cualquier otra entidad notify — y, escritas por su nombre, acciones notify como un grupo de `configuration.yaml`. Pon tus teléfonos en un grupo: cuando cambies de teléfono modificas el grupo, no las automatizaciones. A un teléfono se sigue llegando por su acción `notify.mobile_app_*`, que se resuelve por ti, de modo que un aviso nuevo sustituye al anterior. El antiguo selector de dispositivos sigue funcionando pero está obsoleto. Se puede indicar un canal de notificación Android (`ReefBeat` por defecto). |
+| **Modo anómalo** | Avisa cuando el modo de un aparato no es uno de los modos normales, una lista que puedes modificar: un bloqueo, una fuga, un fin de rollo y cualquier modo que la lista no conozca. Un aparato apagado solo se señala tras un retardo (5 minutos por defecto), para que un ciclo de alimentación o una intervención breve no dispare nada. |
+| **Problema señalado por un aparato** | Avisa por cada sensor de problema de la integración que esté activo — fuga, bomba o sonda ausente, cabezal por recalibrar, fallo del ATO, alarma de regulación… —, es decir, las alarmas que reúne la alarma común de ha-reef-card. Un sensor activo en uso normal puede excluirse por separado. |
+| **Mensaje de alerta del aparato** | Retransmite el mensaje de alerta con el que un aparato responde a una orden, una vez, cuando llega. |
+| **Batería baja** | Sin sorpresas. |
 | **Avance desbocado (RSMAT)** | Avisa cuando un ReefMat avanza más manta en la ventana de vigilancia de lo que permite su umbral. El mensaje lleva los centímetros avanzados y la ventana: antes de sospechar de la manta, mira qué retiene el agua bajo el rollo. |
 
 Cada sección se desactiva de forma independiente y tiene su propia **lista de

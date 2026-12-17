@@ -1,7 +1,29 @@
 # English version of redsea_alerts.fr.yaml (kept structurally identical).
 #
-# Version: 0.3.1
+# Version: 0.5.0
 # Changelog:
+#   0.5.0 - The rules are rebuilt on what the integration exposes; since
+#           0.2.6 the entities were collected with `device_entities('redsea')`,
+#           which returned nothing, so no alert was raised at all.
+#           Abnormal mode: a list of normal modes, anything else is reported
+#           (the expected mode `on` did not exist); only the `mode` entities
+#           are read, no longer `model`. New input for the delay before
+#           `off` is reported.
+#           New: problems reported by the integration, as the common alarm
+#           of ha-reef-card gathers them (leak, missing pump or sensor,
+#           recalibration required, ATO fault, regulation alarm...).
+#           Alert message: read from the `last_alert_message` sensor, sent
+#           once when it arrives.
+#           Removed: the three calibration sections. Calibrations are
+#           maintenance tasks, notified by Reef maintenance watch.
+#           An alert that lasts rings the phone once (`alert_once`).
+#   0.4.0 - Recipients are now notify entities (a phone, a notify group, any
+#           other notify entity) and notify actions typed by name, instead
+#           of the mobile_app device picker: a replaced phone is changed in
+#           one place, the group. Phones keep `tag` and `channel`. The
+#           device picker still works but is deprecated. A recipient that
+#           no longer exists is left out and reported in a persistent
+#           notification.
 #   0.3.1 - New condition: RSMAT roller running away (a binary sensor with
 #           the `usage_runaway` role). The message carries the centimetres
 #           wound and the window they were wound over.
@@ -35,49 +57,42 @@
 #   0.1.0 - Initial release.
 
 blueprint:
-  name: ReefBeat watch (redsea) — v0.3.1
+  name: ReefBeat watch (redsea) — v0.5.0
   description: >
-    **Version 0.3.1** — Notifications for ReefBeat devices of the `redsea`
+    **Version 0.5.0** — Notifications for ReefBeat devices of the `redsea`
     integration.
 
 
     Automatically monitors **all** devices of the integration
-    (RSLED, RSDOSE, RSRUN, RSMAT, RSATO, RSWAVE) and their sub-devices
-    (RSDOSE heads, RSRUN pumps). Adding or removing a device is picked up
-    at the next cycle.
+    (RSLED, RSDOSE, RSRUN, RSMAT, RSATO, RSWAVE, ReefControl) and their
+    sub-devices (RSDOSE heads, RSRUN pumps). Adding or removing a device is
+    picked up at the next cycle.
 
 
-    **Monitored conditions (each can be toggled, with per-device exclusions):**
+    **Monitored conditions (each can be toggled, with exclusions):**
 
 
-    - Abnormal mode (outside the expected mode list)
+    - Abnormal mode (any mode outside the list of normal ones)
 
-    - Calibration overdue (RSDOSE: 4 heads; RSRUN: skim + cup)
+    - Problem reported by a device (leak, missing pump or sensor,
+    recalibration required, ATO fault, regulation alarm…): the alarms the
+    common alarm of ha-reef-card gathers
 
-    - Sensor calibration delay (RSRUN skimmers: fullcup and overskimming)
+    - Alert message answered by a device
 
-    - Alert message received
-
-    - Low battery (RSLED, RSDOSE, RSRUN)
+    - Low battery
 
     - Roller running away (RSMAT)
 
 
-    **Moved out in 0.3.0:** overdue maintenance and unreachable devices are
-    now handled by
-    [Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints), which covers every
-    integration of the ecosystem instead of Red Sea alone. Import it
-    alongside this one; the two do not overlap.
+    An alert that lasts rings the phone once, then is updated silently.
 
 
-    **Variables in your notification actions:** `{{ title }}`,
-    `{{ message }}`, `{{ alert_type }}`, `{{ device_name }}`, `{{ model }}`.
-
-
-    **Entity identification:** si l'intégration expose l'attribut
-    `reef_role` (mixin `ReefRoleMixin`), it is used first — robust,
-    language-independent. Otherwise, automatic fallback to entity_id suffixes
-    (FR/EN).
+    **Handled elsewhere:** overdue maintenance, calibrations included, and
+    unreachable devices belong to
+    [Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints),
+    which covers every integration of the ecosystem. Use it alongside this
+    one; the two do not overlap.
 
 
     **Exclusion cascade:** excluding a parent device also excludes
@@ -89,17 +104,31 @@ blueprint:
       name: Notification targets
       icon: mdi:bell-outline
       input:
-        notify_devices:
-          name: Mobile devices to notify
+        notify_targets:
+          name: Recipients
           description: >
-            Select the device(s) that will receive notifications. Only
-            phones/tablets registered through the Home Assistant Companion
-            app are listed. One notification is sent per device; a unique
-            tag per (device, alert type) is added so new notifications
-            replace older ones instead of stacking.
+            Who receives the notifications: a phone running the Home Assistant
+            app, a notify group (the Group helper), or any other notify
+            entity. A group is opened up into its members, so a replaced phone
+            is changed once, in the group. A phone still gets `tag` and
+            `channel`, so a new alert replaces the previous one; the other
+            entities get the title and the message. Phones are listed from
+            Home Assistant 2026.5 on.
+          default: []
           selector:
-            device:
-              integration: mobile_app
+            entity:
+              domain: notify
+              multiple: true
+        notify_actions:
+          name: Notify actions (optional)
+          description: >
+            For what is not a notify entity, typed by name: a group declared
+            in `configuration.yaml` (`notify.family`), or a phone on an older
+            Home Assistant (`notify.mobile_app_my_phone`). Each one receives
+            `tag` and `channel` as well.
+          default: []
+          selector:
+            text:
               multiple: true
         notify_channel:
           name: Android channel (optional)
@@ -117,8 +146,70 @@ blueprint:
       input:
         notify_mode:
           name: Enable
+          description: >
+            Alerts when the mode of a device is not one of the normal modes
+            below: a blockage, a leak, an end of roll, and any mode this list
+            does not know.
           default: true
           selector: {boolean: {}}
+        normal_modes:
+          name: Normal modes
+          description: >
+            Modes that raise no alert. Remove one to be told about it, add one
+            to silence it. `off` is not in the list: it is reported once the
+            delay below has passed.
+          default: [auto, manual, timer, controller, partial_auto, feeding, maintenance, calibration, preview, priming, setup, user_test, shortcut_off_delay]
+          selector:
+            select:
+              multiple: true
+              custom_value: true
+              options:
+                - {label: "Auto", value: "auto"}
+                - {label: "Blockage", value: "blockage"}
+                - {label: "Calibration", value: "calibration"}
+                - {label: "Controller", value: "controller"}
+                - {label: "Emergency", value: "emergency"}
+                - {label: "Empty", value: "empty"}
+                - {label: "End of roll", value: "end_of_roll"}
+                - {label: "Feeding", value: "feeding"}
+                - {label: "High water level", value: "high_water"}
+                - {label: "Leak", value: "leak"}
+                - {label: "Maintenance", value: "maintenance"}
+                - {label: "Malfunction", value: "malfunction"}
+                - {label: "Manual", value: "manual"}
+                - {label: "Material error", value: "mat_error"}
+                - {label: "Pump missing", value: "missing_pump"}
+                - {label: "Sensor missing", value: "missing_sensor"}
+                - {label: "No EC sensor", value: "no_ec_sensor"}
+                - {label: "Off", value: "off"}
+                - {label: "Overheating", value: "overheating"}
+                - {label: "Semi-automatic", value: "partial_auto"}
+                - {label: "Preview", value: "preview"}
+                - {label: "Priming", value: "priming"}
+                - {label: "Pump timeout", value: "pump_timeout"}
+                - {label: "Setup", value: "setup"}
+                - {label: "Setup error: too high", value: "setup_error_high"}
+                - {label: "Setup error: torn", value: "setup_error_torn"}
+                - {label: "Shortcut off delay", value: "shortcut_off_delay"}
+                - {label: "Stalled", value: "stalled"}
+                - {label: "Timer", value: "timer"}
+                - {label: "Torn material", value: "torn_mat"}
+                - {label: "User test", value: "user_test"}
+                - {label: "No roll", value: "no_roll"}
+                - {label: "Other", value: "other"}
+        off_grace_minutes:
+          name: Delay before reporting "off"
+          description: >
+            A device that is off is reported only after this many minutes, so
+            that a feeding cycle or a short intervention raises nothing. 0
+            reports it at once.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 120
+              unit_of_measurement: min
+              mode: box
         mode_exclude:
           name: Exclude these devices
           description: No "mode" notification for these devices (and their sub-devices).
@@ -128,69 +219,38 @@ blueprint:
               integration: redsea
               multiple: true
 
-    calibration_section:
-      name: Calibration overdue
-      icon: mdi:calendar-clock
+    problem_section:
+      name: Problem reported by a device
+      icon: mdi:alert-circle-outline
       input:
-        notify_calibration:
+        notify_problem:
           name: Enable
           description: >
-            Check overdue calibration for:
-
-            • **RSDOSE**: checks each head individually using the unique
-              interval `number.rsdose_*_dose_heads_calibration_interval`
-
-            • **RSRUN**: checks each skimmer pump individually using its
-              configurable intervals `number.*_calibration_interval`
+            Alerts for every problem sensor of the integration that is on: a
+            leak, a missing pump or sensor, a head to recalibrate, an ATO
+            fault, a regulation alarm… These are the alarms the common alarm
+            of ha-reef-card gathers. Low battery and the roller running away
+            have their own sections below.
           default: true
           selector: {boolean: {}}
-        calibration_exclude:
+        problem_exclude:
           name: Exclude these devices
-          description: No "calibration" notification for these devices.
+          description: No "problem" notification for these devices (and their sub-devices).
           default: []
           selector:
             device:
               integration: redsea
               multiple: true
-
-    sensor_calib_section:
-      name: Sensor calibration delay (RSRUN)
-      icon: mdi:water-check
-      input:
-        notify_sensor_calibration:
-          name: Enable
+        problem_exclude_entities:
+          name: Exclude these sensors
           description: >
-            Check RSRUN skimmer sensors (fullcup/overskimming) for
-            recalibration delays. Requires interval entities to be active.
-          default: true
-          selector: {boolean: {}}
-        sensor_calib_exclude:
-          name: Exclude these devices
-          description: No "sensor calibration" notification for these devices.
+            Problem sensors that raise no alert: one that is on in normal use,
+            such as the auto regulation of a skimmer.
           default: []
           selector:
-            device:
+            entity:
               integration: redsea
-              multiple: true
-
-    rsdose_calib_section:
-      name: RSDOSE dosing head calibration
-      icon: mdi:water-check
-      input:
-        notify_rsdose_calibration:
-          name: Enable
-          description: >
-            Check each RSDOSE head individually using the unique
-            interval `number.rsdose_*_dose_heads_calibration_interval`.
-          default: true
-          selector: {boolean: {}}
-        rsdose_calib_exclude:
-          name: Exclude these devices
-          description: No "RSDOSE calibration" notification for these devices.
-          default: []
-          selector:
-            device:
-              integration: redsea
+              domain: binary_sensor
               multiple: true
 
     alert_message_section:
@@ -199,6 +259,9 @@ blueprint:
       input:
         notify_alert_message:
           name: Enable
+          description: >
+            Alerts when a device answers a command with an alert message. Sent
+            once, when the message arrives.
           default: true
           selector: {boolean: {}}
         alert_message_exclude:
@@ -234,9 +297,9 @@ blueprint:
           description: >
             The mat winds far more than usual: the roller is chasing water it
             cannot drain (a clogged activated carbon bag under the roll, a
-            blocked return, a sock next to it). Requires the
-            `Runaway Consumption` sensor of the integration, whose threshold
-            and window are set on the RSMAT itself.
+            blocked return, a sock next to it). Requires the `Runaway
+            Consumption` sensor of the integration, whose threshold and window
+            are set on the RSMAT itself.
           default: true
           selector: {boolean: {}}
         usage_runaway_exclude:
@@ -248,385 +311,204 @@ blueprint:
               integration: redsea
               multiple: true
 
+    legacy_section:
+      name: Former setting
+      icon: mdi:history
+      collapsed: true
+      input:
+        notify_devices:
+          name: Mobile devices (deprecated)
+          description: >
+            Still notified, so that an automation made with an earlier version
+            keeps working. Pick your phones in the recipients above, then
+            empty this list: a replaced phone is a new device here, and this
+            picker will go away in a later version.
+          default: []
+          selector:
+            device:
+              integration: mobile_app
+              multiple: true
+
 trigger:
   - platform: time_pattern
     minutes: "/5"
 
 variables:
   notify_mode: !input notify_mode
-  notify_calibration: !input notify_calibration
-  notify_sensor_calibration: !input notify_sensor_calibration
-  notify_rsdose_calibration: !input notify_rsdose_calibration
+  normal_modes: !input normal_modes
+  off_grace_minutes: !input off_grace_minutes
+  notify_problem: !input notify_problem
   notify_alert_message: !input notify_alert_message
   notify_battery: !input notify_battery
   notify_usage_runaway: !input notify_usage_runaway
+  notify_targets: !input notify_targets
+  notify_actions: !input notify_actions
   notify_devices: !input notify_devices
   notify_channel: !input notify_channel
   mode_exclude: !input mode_exclude
-  calibration_exclude: !input calibration_exclude
-  sensor_calib_exclude: !input sensor_calib_exclude
-  rsdose_calib_exclude: !input rsdose_calib_exclude
+  problem_exclude: !input problem_exclude
+  problem_exclude_entities: !input problem_exclude_entities
   alert_message_exclude: !input alert_message_exclude
   battery_exclude: !input battery_exclude
   usage_runaway_exclude: !input usage_runaway_exclude
-  # ReefBeat role prefixes (standard)
-  role_mode: "mode"
-  role_alert_message: "alert_message"
-  role_battery: "battery"
-  role_usage_runaway: "usage_runaway"
-  role_calibration: "last_calibration"
-  roles_calibration: "last_calibration,skim_last_calibration,cup_last_calibration"
-  # Entity suffix fallbacks (EN/FR) for role-less intances
-  mode_suffixes: "_mode"
-  alert_message_suffixes: "_alerte_message,_alert_message"
-  battery_suffixes: "_batterie_faible,_low_battery"
-  usage_runaway_suffixes: "_deroulage_emballe,_runaway_consumption"
-  calibration_suffixes: "_derniere_calibration,_ecumage,_gobelet,_last_calibration,_skim_last_calibration,_cup_last_calibration"
+  # Device classes of a binary sensor telling something is wrong when on: the
+  # list of the common alarm of ha-reef-card, but battery, which has its own
+  # section.
+  problem_classes: [problem, safety, moisture, gas, smoke, heat, cold, tamper]
+  # An alert message is reported by the run that follows its arrival. The
+  # runs are five minutes apart; the margin covers a late one, and a message
+  # seen twice only updates its notification.
+  alert_message_window: 330
 
 action:
-  - variables:
-      ns:
-        items: []
-        dev_ents: {}
-      # Common role matching helper
-      def_role_or_suffix: |
-        {%- macro role_or_suffix(entity, role, suffixes_str) -%}
-          {%- set attr_role = state_attr(entity, 'reef_role') or '' -%}
-          {%- if attr_role.startswith(role) -%}
-            True
-          {%- else -%}
-            {%- set suf_list = suffixes_str.split(',') -%}
-            {%- for suf in suf_list -%}
-              {%- if entity.endswith(suf) -%}
-                True
-              {%- endif -%}
-            {%- endfor -%}
-            False
-          {%- endif -%}
-        {%- endmacro -%}
-        {{ role_or_suffix }}
-      def_expected_modes_led: |
-        {%- macro expected_modes_led() -%}
-          ["auto", "timer", "manual"]
-        {%- endmacro -%}
-        {{ expected_modes_led() }}
-      def_expected_modes_common: |
-        {%- macro expected_modes_common() -%}
-          ["on"]
-        {%- endmacro -%}
-        {{ expected_modes_common() }}
-      def_is_excluded: |
-        {%- macro is_excluded(device_id, exclude_list) -%}
-          {%- if device_id in exclude_list -%}
-            True
-          {%- else -%}
-            {%- set parent = device_attr(device_id, 'via_device_id') -%}
-            {%- if parent and parent in exclude_list -%}
-              True
-            {%- else -%}
-              False
-            {%- endif -%}
-          {%- endif -%}
-        {%- endmacro -%}
-        {{ is_excluded }}
-      off_grace_minutes: 5
-      expected_modes_led: ["auto", "timer", "manual"]
-      expected_modes_common: ["on"]
-
-  - alias: "Collect all entities from redsea devices"
+  - alias: "Collect the entities of the integration"
     variables:
-      ents: >
-        {%- set res = [] -%}
-        {%- for d in device_entities('redsea') -%}
-          {%- set res = res + [d] -%}
-        {%- endfor -%}
-        {{ res }}
+      # integration_entities, not device_entities: the latter takes a device
+      # id, and returns nothing when given the name of the integration.
+      ents: "{{ integration_entities('redsea') | list }}"
 
   - alias: "Build the alerts list"
     variables:
       alerts: >
-        {%- macro role_or_suffix(entity, role, suffixes_str) -%}
-          {%- set attr_role = state_attr(entity, 'reef_role') or '' -%}
-          {%- if attr_role.startswith(role) -%}
-            True
-          {%- else -%}
-            {%- set suf_list = suffixes_str.split(',') -%}
-            {%- for suf in suf_list -%}
-              {%- if entity.endswith(suf) -%}
-                True
-              {%- endif -%}
+        {%- set ns = namespace(items=[], seen=[], excluded={}) -%}
+        {%- set now_ts = as_timestamp(now()) -%}
+
+        {#- The exclusion lists, as identifiers of the integration. A head
+            or a pump is a device of its own, tied to its parent by its
+            identifier alone (`<parent>_head_1`): that is where "excluding
+            a device excludes its sub-devices" is read. -#}
+        {%- for rule, devices in [
+               ('mode', mode_exclude),
+               ('problem', problem_exclude),
+               ('alert_message', alert_message_exclude),
+               ('battery', battery_exclude),
+               ('usage_runaway', usage_runaway_exclude)] -%}
+          {%- set found = namespace(ids=[]) -%}
+          {%- for x in devices -%}
+            {%- for pair in device_attr(x, 'identifiers') or [] -%}
+              {%- set found.ids = found.ids + [pair[1]] -%}
             {%- endfor -%}
-            False
-          {%- endif -%}
-        {%- endmacro -%}
-
-        {%- macro is_excluded(device_id, exclude_list) -%}
-          {%- if device_id in exclude_list -%}
-            True
-          {%- else -%}
-            {%- set parent = device_attr(device_id, 'via_device_id') -%}
-            {%- if parent and parent in exclude_list -%}
-              True
-            {%- else -%}
-              False
-            {%- endif -%}
-          {%- endif -%}
-        {%- endmacro -%}
-
-        {%- set ns = namespace(items=[]) -%}
-        {%- set ns.dev_ents = {} -%}
-
-        {#- Group entities by device: used to detect unreachable. -#}
-        {%- for e in ents -%}
-          {%- set d = device_id(e) -%}
-          {%- if d -%}
-            {%- set lst = ns.dev_ents.get(d, []) + [e] -%}
-            {%- set ns.dev_ents = dict(ns.dev_ents, **{d: lst}) -%}
-          {%- endif -%}
+          {%- endfor -%}
+          {%- set ns.excluded = dict(ns.excluded, **{rule: found.ids}) -%}
         {%- endfor -%}
 
-
-        {#- 2) Per-entity checks. -#}
         {%- for e in ents -%}
           {%- set s = states(e) -%}
-          {%- set d = device_id(e) -%}
-          {%- set dname = (d and (device_attr(d, 'name_by_user') or device_attr(d, 'name'))) or e -%}
-          {%- set model = (d and device_attr(d, 'model')) or '' -%}
+          {%- if s not in ['unavailable', 'unknown', 'none', 'None', ''] -%}
+            {%- set d = device_id(e) -%}
+            {#- Its device and the parent of that device, by identifier. -#}
+            {%- set family = namespace(ids=[]) -%}
+            {%- for pair in (device_attr(d, 'identifiers') if d else none) or [] -%}
+              {%- set family.ids = family.ids + [
+                    pair[1],
+                    pair[1] | regex_replace('_(head|pump)_[0-9]+$', '')] -%}
+            {%- endfor -%}
+            {%- set dname = (d and (device_attr(d, 'name_by_user')
+                                    or device_attr(d, 'name'))) or e -%}
+            {%- set model = (d and device_attr(d, 'model')) or '' -%}
+            {%- set domain = e.split('.')[0] -%}
+            {#- The role is the translation key of the entity: the same in
+                every language, whatever the entity is renamed to. -#}
+            {%- set role = state_attr(e, 'reef_role') or '' -%}
+            {%- set kind = '' -%}
+            {%- set text = '' -%}
+            {%- set key = '' -%}
 
-          {%- if s not in ['unavailable', 'unknown', 'none', 'None', '', None] -%}
-
-            {#- Mode anomaly. RSLED exposes its mode as a `select.*_mode`
-                (user-settable). All other devices (RSDOSE, RSRUN, RSMAT,
-                RSATO, RSWAVE) expose it as a read-only `sensor.*_mode`.
-                Match both prefixes; the role/suffix filter then keeps
-                only the genuine mode entity per device. -#}
-            {%- if notify_mode
-                   and (e.startswith('select.') or e.startswith('sensor.'))
-                   and role_or_suffix(e, role_mode, mode_suffixes) | trim == 'True'
-                   and is_excluded(d, mode_exclude) | trim != 'True' -%}
-              {%- set expected = expected_modes_led if model.startswith('RSLED') else expected_modes_common -%}
-              {%- if s not in expected -%}
-                {#- Grace period: an "off" state is alerted only if the
-                    device has been off for longer than off_grace_minutes.
-                    Other unexpected modes (blockage, unknown...) alert
-                    immediately. Set off_grace_minutes to 0 to disable.
-                    last_changed of the state object is the timestamp of
-                    the most recent value change. -#}
-                {%- set off_grace_s = (off_grace_minutes | int(0)) * 60 -%}
-                {%- set last_change = states[e].last_changed if states[e] is not none else none -%}
-                {%- set elapsed = (as_timestamp(now()) - as_timestamp(last_change)) if last_change else 0 -%}
-                {%- set skip_due_to_grace = (s == 'off') and (off_grace_s > 0) and (elapsed < off_grace_s) -%}
-                {%- if not skip_due_to_grace -%}
-                  {%- set ns.items = ns.items + [{
-                    'type': 'mode',
-                    'device': dname,
-                    'model': model,
-                    'message': 'Unexpected mode: ' ~ s,
-                  }] -%}
+            {#- Abnormal mode. The exact role: `model` and `model_type` start
+                with the same letters. A select on a RSLED, a sensor
+                elsewhere; a device carrying both gives the same alert,
+                kept once. `off` waits for its delay. -#}
+            {%- if role in ['mode', 'control_mode']
+                   and domain in ['sensor', 'select'] -%}
+              {%- if notify_mode and s not in normal_modes
+                     and family.ids | select('in', ns.excluded.mode) | list | count == 0 -%}
+                {%- set since = now_ts - as_timestamp(states[e].last_changed) -%}
+                {%- if s != 'off' or since >= (off_grace_minutes | float(0)) * 60 -%}
+                  {%- set kind = 'mode' -%}
+                  {%- set text = 'Unexpected mode: ' ~ state_translated(e) -%}
                 {%- endif -%}
               {%- endif -%}
-            {%- endif -%}
 
-            {#- Alert message. -#}
-            {%- if notify_alert_message
-                   and e.startswith('sensor.')
-                   and role_or_suffix(e, role_alert_message, alert_message_suffixes) | trim == 'True'
-                   and is_excluded(d, alert_message_exclude) | trim != 'True' -%}
-              {%- set ns.items = ns.items + [{
-                'type': 'alert_message',
-                'device': dname,
-                'model': model,
-                'message': 'Alert message: ' ~ s,
-              }] -%}
-            {%- endif -%}
-
-            {#- Battery low: binary_sensor.battery, state "on" = low. -#}
-            {%- if notify_battery
-                   and e.startswith('binary_sensor.')
-                   and s == 'on'
-                   and role_or_suffix(e, role_battery, battery_suffixes) | trim == 'True'
-                   and is_excluded(d, battery_exclude) | trim != 'True' -%}
-              {%- set ns.items = ns.items + [{
-                'type': 'battery',
-                'device': dname,
-                'model': model,
-                'message': 'Low battery',
-              }] -%}
-            {%- endif -%}
-
-            {#- Roller running away: binary_sensor with the usage_runaway
-                role, state "on" = more mat wound over the window of the
-                watch than its threshold allows. -#}
-            {%- if notify_usage_runaway
-                   and e.startswith('binary_sensor.')
-                   and s == 'on'
-                   and role_or_suffix(e, role_usage_runaway, usage_runaway_suffixes) | trim == 'True'
-                   and is_excluded(d, usage_runaway_exclude) | trim != 'True' -%}
-              {%- set wound = state_attr(e, 'recent_usage') -%}
-              {%- set span = state_attr(e, 'window_minutes') -%}
-              {%- if wound is number and span is number -%}
-                {%- set detail = ': ' ~ (wound | round(1)) ~ ' cm in ' ~ (span | round(0) | int) ~ ' min' -%}
-              {%- else -%}
-                {%- set detail = '' -%}
+            {#- Alert message: what a device answered to a command. It stays
+                on the sensor until cleaned, so only its arrival is
+                reported; `timestamp` tells when, and survives a restart. -#}
+            {%- elif role == 'last_alert_message' and domain == 'sensor' -%}
+              {%- if notify_alert_message
+                     and family.ids | select('in', ns.excluded.alert_message) | list | count == 0 -%}
+                {%- set came = as_timestamp(state_attr(e, 'timestamp'), none) -%}
+                {%- if came is none -%}
+                  {%- set came = as_timestamp(states[e].last_changed) -%}
+                {%- endif -%}
+                {%- if now_ts - came < alert_message_window -%}
+                  {%- set kind = 'alert_message' -%}
+                  {%- set text = 'Alert message: ' ~ s -%}
+                  {%- set key = came | int -%}
+                {%- endif -%}
               {%- endif -%}
-              {%- set ns.items = ns.items + [{
-                'type': 'usage_runaway',
-                'device': dname,
-                'model': model,
-                'message': 'Roller running away' ~ detail
-                           ~ ' — check what holds the water back under the roll'
-                           ~ ' (activated carbon, blocked return)',
-              }] -%}
-            {%- endif -%}
 
-            {#- Sensor calibration delay: check RSRUN skimmers for
-                fullcup/overskimming calibration interval number entities. -#}
-            {%- if notify_sensor_calibration
-                   and e.startswith('sensor.')
-                   and is_excluded(d, sensor_calib_exclude) | trim != 'True' -%}
-              {%- set r = state_attr(e, 'reef_role') or '' -%}
-              {%- if (r == 'skim_last_calibration'
-                      or e.endswith('_derniere_calibration_ecumage')
-                      or e.endswith('_skim_last_calibration')) -%}
-                {%- set dt = as_datetime(s) -%}
-                {%- if dt -%}
-                  {#- Extract pump number from entity id (e.g. pump_1 from the entity name) -#}
-                  {%- set pump_match = e | regex_findall_index('pump_(\d+)') -%}
-                  {%- if pump_match is string -%}
-                    {%- set pump_id = pump_match -%}
+            {%- elif domain == 'binary_sensor' and s == 'on' -%}
+              {%- set dclass = state_attr(e, 'device_class') or '' -%}
+
+              {#- Roller running away: more mat wound over the window of
+                  the watch than its threshold allows. -#}
+              {%- if role == 'usage_runaway' -%}
+                {%- if notify_usage_runaway
+                       and family.ids | select('in', ns.excluded.usage_runaway) | list | count == 0 -%}
+                  {%- set wound = state_attr(e, 'recent_usage') -%}
+                  {%- set span = state_attr(e, 'window_minutes') -%}
+                  {%- if wound is number and span is number -%}
+                    {%- set detail = ': ' ~ (wound | round(1)) ~ ' cm in ' ~ (span | round(0) | int) ~ ' min' -%}
                   {%- else -%}
-                    {%- set pump_id = None -%}
+                    {%- set detail = '' -%}
                   {%- endif -%}
-
-                  {#- Find the corresponding interval number entity -#}
-                  {%- set sensor_type = 'fullcup' -%}
-                  {%- set interval_entity_patterns = [
-                        'number.run_skim_fullcup_calibration_interval',
-                        'number.*pump_' ~ pump_id ~ '*fullcup*interval',
-                        'number.*fullcup*calibration*interval'
-                      ] -%}
-
-                  {%- for pattern in interval_entity_patterns -%}
-                    {%- if pattern == 'number.run_skim_fullcup_calibration_interval' -%}
-                      {%- set interval_val = state_attr(pattern, 'native_value') or state_attr(pattern, 'value') -%}
-                      {%- if interval_val is number -%}
-                        {%- set days_interval = (interval_val | int) * 7 -%}
-                        {%- set days = ((as_timestamp(now()) - as_timestamp(dt)) / 86400) | int -%}
-                        {%- if days >= days_interval -%}
-                          {%- set ns.items = ns.items + [{
-                            'type': 'sensor_calibration',
-                            'device': dname,
-                            'model': model,
-                            'message': 'Recalibrate fullcup sensor: ' ~ days ~ ' days since last calibration',
-                          }] -%}
-                        {%- endif -%}
-                        {%- break -%}
-                      {%- endif -%}
-                    {%- endif -%}
-                  {%- endfor -%}
+                  {%- set kind = 'usage_runaway' -%}
+                  {%- set text = 'Roller running away' ~ detail
+                    ~ ' — check what holds the water back under the roll'
+                    ~ ' (activated carbon, blocked return)' -%}
                 {%- endif -%}
-              {%- elif (r == 'cup_last_calibration'
-                        or e.endswith('_derniere_calibration_gobelet')
-                        or e.endswith('_cup_last_calibration')) -%}
-                {%- set dt = as_datetime(s) -%}
-                {%- if dt -%}
-                  {%- set pump_match = e | regex_findall_index('pump_(\d+)') -%}
-                  {%- if pump_match is string -%}
-                    {%- set pump_id = pump_match -%}
-                  {%- else -%}
-                    {%- set pump_id = None -%}
+
+              {#- Low battery. -#}
+              {%- elif dclass == 'battery' -%}
+                {%- if notify_battery
+                       and family.ids | select('in', ns.excluded.battery) | list | count == 0 -%}
+                  {%- set kind = 'battery' -%}
+                  {%- set text = 'Low battery' -%}
+                {%- endif -%}
+
+              {#- Any other problem sensor: what the common alarm of
+                  ha-reef-card gathers. One notification per sensor, named
+                  after it without the device name the title already
+                  gives; a regulation alarm adds its reason. -#}
+              {%- elif dclass in problem_classes -%}
+                {%- if notify_problem
+                       and e not in problem_exclude_entities
+                       and not is_hidden_entity(e)
+                       and family.ids | select('in', ns.excluded.problem) | list | count == 0 -%}
+                  {%- set label = state_attr(e, 'friendly_name') or e -%}
+                  {%- if label.startswith(dname ~ ' ') -%}
+                    {%- set label = label[(dname | length) + 1:] -%}
                   {%- endif -%}
-
-                  {%- set sensor_type = 'overskimming' -%}
-                  {%- set interval_entity_patterns = [
-                        'number.run_skim_overskimming_calibration_interval',
-                        'number.*pump_' ~ pump_id ~ '*overskimming*interval',
-                        'number.*overskimming*calibration*interval'
-                      ] -%}
-
-                  {%- for pattern in interval_entity_patterns -%}
-                    {%- if pattern == 'number.run_skim_overskimming_calibration_interval' -%}
-                      {%- set interval_val = state_attr(pattern, 'native_value') or state_attr(pattern, 'value') -%}
-                      {%- if interval_val is number -%}
-                        {%- set days_interval = (interval_val | int) * 7 -%}
-                        {%- set days = ((as_timestamp(now()) - as_timestamp(dt)) / 86400) | int -%}
-                        {%- if days >= days_interval -%}
-                          {%- set ns.items = ns.items + [{
-                            'type': 'sensor_calibration',
-                            'device': dname,
-                            'model': model,
-                            'message': 'Recalibrate overskimming sensor: ' ~ days ~ ' days since last calibration',
-                          }] -%}
-                        {%- endif -%}
-                        {%- break -%}
-                      {%- endif -%}
-                    {%- endif -%}
-                  {%- endfor -%}
+                  {%- set reason = state_attr(e, 'reason') -%}
+                  {%- if reason is string and reason -%}
+                    {%- set label = label ~ ' — ' ~ reason -%}
+                  {%- endif -%}
+                  {%- set kind = 'problem' -%}
+                  {%- set text = 'Problem: ' ~ label -%}
+                  {%- set key = e -%}
                 {%- endif -%}
               {%- endif -%}
             {%- endif -%}
 
-            {#- RSDOSE calibration: check each head individually
-                using the unique interval at device level.
-                Looks for sensor.*_derniere_calibration_* or sensor.*_last_calibration_*
-                with an RSDOSE parent -#}
-            {%- if notify_rsdose_calibration
-                   and e.startswith('sensor.')
-                   and is_excluded(d, rsdose_calib_exclude) | trim != 'True' -%}
-              {%- if ('derniere_calibration' in e and '_tete' in e)
-                      or ('derniere_calibration' in e and '_head' in e)
-                      or (e.endswith('_derniere_calibration_1') or e.endswith('_derniere_calibration_2')
-                          or e.endswith('_derniere_calibration_3') or e.endswith('_derniere_calibration_4'))
-                      or (e.endswith('_last_calibration_1') or e.endswith('_last_calibration_2')
-                          or e.endswith('_last_calibration_3') or e.endswith('_last_calibration_4')) -%}
-                {%- set s_val = states(e) -%}
-                {%- if s_val not in ['unavailable', 'unknown', 'none', None, ''] -%}
-                  {%- set dt = as_datetime(s_val) -%}
-                  {%- if dt -%}
-                    {#- Extract head number (1-4) -#}
-                    {%- set head_num = e | regex_findall_index('_(\d)$') -%}
-                    {%- if head_num is string -%}
-                      {%- set head_id = head_num -%}
-                    {%- else -%}
-                      {%- set head_id = 'unknown' -%}
-                    {%- endif -%}
-
-                    {#- Find the interval at the RSDOSE device level -#}
-                    {%- set parent_dev = device_attr(d, 'parent_device_id') or d -%}
-                    {%- set parent_name = device_attr(parent_dev, 'name_by_user') or device_attr(parent_dev, 'name') or '' -%}
-                    {%- set serial = device_attr(parent_dev, 'serial_number') or device_attr(parent_dev, 'identifiers') | string -%}
-
-                    {#- Search for possible interval entity patterns -#}
-                    {%- set interval_val = None -%}
-                    {%- if states.number is defined -%}
-                      {%- for ent_id in states.number -%}
-                        {%- if 'dose_heads_calibration_interval' in ent_id
-                                and ('rsdose' in ent_id | lower or parent_dev in (device_id(ent_id) or '')) -%}
-                          {%- set iv = state_attr(ent_id, 'native_value') or state_attr(ent_id, 'value') -%}
-                          {%- if iv is number -%}
-                            {%- set interval_val = iv -%}
-                            {%- break -%}
-                          {%- endif -%}
-                        {%- endif -%}
-                      {%- endfor -%}
-                    {%- endif -%}
-
-                    {#- If interval found, check calibration -#}
-                    {%- if interval_val is number -%}
-                      {%- set days_interval = (interval_val | int) * 7 -%}
-                      {%- set days = ((as_timestamp(now()) - as_timestamp(dt)) / 86400) | int -%}
-                      {%- if days >= days_interval -%}
-                        {%- set ns.items = ns.items + [{
-                          'type': 'rsdose_calibration',
-                          'device': dname,
-                          'model': model,
-                          'message': 'Head ' ~ head_id ~ ' calibration overdue: ' ~ days ~ ' days since last calibration',
-                        }] -%}
-                      {%- endif -%}
-                    {%- endif -%}
-                  {%- endif -%}
-                {%- endif -%}
-              {%- endif -%}
+            {%- set ident = kind ~ '|' ~ dname ~ '|' ~ text -%}
+            {%- if kind and ident not in ns.seen -%}
+              {%- set ns.seen = ns.seen + [ident] -%}
+              {%- set ns.items = ns.items + [{
+                'type': kind,
+                'device': dname,
+                'model': model,
+                'message': text,
+                'key': key,
+              }] -%}
             {%- endif -%}
 
           {%- endif -%}
@@ -638,6 +520,66 @@ action:
     if:
       - "{{ alerts | length > 0 }}"
     then:
+      - alias: "Resolve the recipients"
+        variables:
+          notify_plan: >-
+            {%- set ns = namespace(phones=[], typed=[], entities=[], missing=[]) -%}
+
+            {#- Notify entities, groups opened up into their members. A phone is
+                told apart by its integration, and its action is named the way
+                Home Assistant names it: from the device name the app registered
+                (`name`), never from a rename made in the UI (`name_by_user`). -#}
+            {%- set targets = [notify_targets] if notify_targets is string
+                              else notify_targets -%}
+            {%- for e in targets if states[e] is none -%}
+              {%- set ns.missing = ns.missing + [e] -%}
+            {%- endfor -%}
+            {%- for e in expand(targets) | map(attribute='entity_id') | list -%}
+              {%- set entry = config_entry_id(e) -%}
+              {%- set phone = device_attr(e, 'name') -%}
+              {%- if entry and phone
+                    and config_entry_attr(entry, 'domain') == 'mobile_app' -%}
+                {%- set ns.phones = ns.phones
+                      + ['notify.' ~ ('mobile_app_' ~ phone) | slugify] -%}
+              {%- else -%}
+                {%- set ns.entities = ns.entities + [e] -%}
+              {%- endif -%}
+            {%- endfor -%}
+
+            {#- Deprecated device picker, still honoured. -#}
+            {%- for d in notify_devices -%}
+              {%- set phone = device_attr(d, 'name') -%}
+              {%- if phone -%}
+                {%- set ns.phones = ns.phones
+                      + ['notify.' ~ ('mobile_app_' ~ phone) | slugify] -%}
+              {%- else -%}
+                {%- set ns.missing = ns.missing + [d] -%}
+              {%- endif -%}
+            {%- endfor -%}
+
+            {#- Notify actions typed by name, with or without `notify.`. -#}
+            {%- for raw in ([notify_actions] if notify_actions is string
+                            else notify_actions) -%}
+              {%- set name = raw | trim -%}
+              {%- if name -%}
+                {%- set ns.typed = ns.typed
+                      + [name if name.startswith('notify.') else 'notify.' ~ name] -%}
+              {%- endif -%}
+            {%- endfor -%}
+
+            {{ {'actions': (ns.phones + ns.typed) | unique | list,
+                'entities': ns.entities | unique | list,
+                'missing': ns.missing | unique | list} }}
+      - alias: "Report the recipients that no longer exist"
+        if:
+          - "{{ notify_plan.missing | count > 0 }}"
+        then:
+          - service: persistent_notification.create
+            continue_on_error: true
+            data:
+              notification_id: "reef_recipients_{{ this.entity_id }}"
+              title: "{{ this.attributes.friendly_name }}"
+              message: "These recipients no longer exist in Home Assistant and are not notified any more: {{ notify_plan.missing | join(', ') }}. Edit this automation and choose your recipients again."
       - repeat:
           for_each: "{{ alerts }}"
           sequence:
@@ -647,36 +589,33 @@ action:
                 model: "{{ repeat.item.model }}"
                 title: "ReefBeat — {{ repeat.item.device }}"
                 message: "{{ repeat.item.message }}"
-                # Unique tag per (device, alert_type) so notifications
-                # replace each other instead of stacking.
-                notif_tag: "redsea_{{ repeat.item.device }}_{{ repeat.item.type }}"
-            - alias: "Dispatch to each selected mobile device"
+                # One notification per device and kind of alert, and per
+                # sensor or message when a device can raise several: a new
+                # one replaces the previous one instead of stacking.
+                notif_tag: >-
+                  redsea_{{ repeat.item.device }}_{{ repeat.item.type }}{{
+                    '_' ~ repeat.item.key if repeat.item.key != '' else '' }}
+            - alias: "Notify the notify entities"
+              if:
+                - "{{ notify_plan.entities | count > 0 }}"
+              then:
+                - service: notify.send_message
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ notify_plan.entities }}"
+                  data:
+                    title: "{{ title }}"
+                    message: "{{ message }}"
+            - alias: "Notify the phones and the notify actions"
               repeat:
-                for_each: "{{ notify_devices }}"
+                for_each: "{{ notify_plan.actions }}"
                 sequence:
-                  - variables:
-                      # Resolve the device_id picked in the UI into the
-                      # `notify.mobile_app_<slug>` service registered by
-                      # the HA Companion app.
-                      #
-                      # IMPORTANT: we use `name` (the device name as the
-                      # OS reported it at registration time) and NOT
-                      # `name_by_user` (a UI-only override). The notify
-                      # service slug is frozen at install time and ignores
-                      # later user-renames -- if a user renamed their
-                      # "SM-S721B" device to "SM-S721B_Eric" in HA, the
-                      # service is still `notify.mobile_app_sm_s721b`.
-                      mobile_slug: >-
-                        {{ (device_attr(repeat.item, 'name')
-                            or repeat.item) | slugify }}
-                  - service: "notify.mobile_app_{{ mobile_slug }}"
+                  - service: "{{ repeat.item }}"
+                    continue_on_error: true
                     data:
                       title: "{{ title }}"
                       message: "{{ message }}"
                       data: >-
-                        {{
-                          {
-                            'tag': notif_tag,
-                            'channel': notify_channel
-                          } if notify_channel else {'tag': notif_tag}
-                        }}
+                        {%- set extra = {'tag': notif_tag, 'alert_once': true} -%}
+                        {{ dict(extra, channel=notify_channel)
+                           if notify_channel else extra }}

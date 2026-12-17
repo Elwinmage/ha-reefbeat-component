@@ -77,9 +77,13 @@ silenziarla e un cursore in linea per cambiarne l'intervallo.
 ## Notifiche: il blueprint degli avvisi
 
 L'integrazione non notifica da sola, ed è voluto: chi avvisare, quando e come
-spetta a te. Se ne occupa il blueprint **ReefBeat watch** fornito con il
-repository, che copre anche le modalità anomale, le calibrazioni scadute, le
-batterie scariche e gli apparecchi irraggiungibili.
+spetta a te. Delle attività scadute, calibrazioni comprese, e degli apparecchi
+irraggiungibili avvisa il blueprint
+[Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints),
+comune a tutto l'ecosistema. Il blueprint **ReefBeat watch** fornito con
+l'integrazione copre ciò che è proprio degli apparecchi Red Sea: le modalità
+anomale, i problemi segnalati dagli apparecchi, i loro messaggi di avviso, le
+batterie scariche e l'avanzamento impazzito.
 
 ### Installazione
 
@@ -98,17 +102,15 @@ ReefBeat watch (redsea)*.
 
 ### Configurazione
 
-Solo il primo campo è obbligatorio:
+Vanno compilati solo i destinatari:
 
 | Sezione | Ruolo |
 | ------- | ----- |
-| **Destinatari delle notifiche** | I telefoni da avvisare, scelti nel selettore di dispositivi. Il servizio `notify.mobile_app_*` viene risolto automaticamente. Si può indicare un canale di notifica Android (`ReefBeat` di default). |
-| **Manutenzione scaduta** | Avvisa quando un'attività supera la scadenza. L'opzione *Rispetta gli interruttori di notifica per attività* (attiva di default) fa obbedire l'automazione alle entità `switch.*_notify`: silenziare un'attività nella card silenzia anche l'automazione. |
-| **Modalità anomala** | Avvisa quando un apparecchio esce dalla modalità attesa. `off_grace_minutes` (5 di default) evita falsi allarmi durante un ciclo di alimentazione o un breve intervento manuale. |
-| **Calibrazione scaduta** | Teste di ReefDose e calibrazioni degli schiumatoi ReefRun. |
-| **Ritardo di calibrazione delle sonde (RSRUN)** | Sonde di bicchiere pieno e di sovra-schiumazione degli schiumatoi ReefRun. |
-| **Messaggio di avviso dell'apparecchio** | Inoltra i messaggi di avviso emessi dagli apparecchi stessi. |
-| **Batteria scarica** / **Apparecchio irraggiungibile** | Senza sorprese. |
+| **Destinatari delle notifiche** | I destinatari: entità notify — un telefono, un gruppo di notifica creato come aiutante, qualsiasi altra entità notify — e, indicate per nome, azioni notify come un gruppo di `configuration.yaml`. Mettete i telefoni in un gruppo: quando cambiate telefono modificate il gruppo, non le automazioni. Un telefono viene sempre raggiunto tramite la sua azione `notify.mobile_app_*`, risolta automaticamente, così un nuovo avviso sostituisce il precedente. Il vecchio selettore di dispositivi funziona ancora ma è obsoleto. Si può indicare un canale di notifica Android (`ReefBeat` di default). |
+| **Modalità anomala** | Avvisa quando la modalità di un apparecchio non è una delle modalità normali, un elenco che puoi modificare: un blocco, una perdita, una fine rotolo e ogni modalità che l'elenco non conosce. Un apparecchio spento viene segnalato solo dopo un ritardo (5 minuti di default), così un ciclo di alimentazione o un breve intervento non fanno scattare nulla. |
+| **Problema segnalato da un apparecchio** | Avvisa per ogni sensore di problema dell'integrazione che è attivo — perdita, pompa o sonda mancante, testa da ricalibrare, guasto dell'ATO, allarme di regolazione… —, cioè gli allarmi che l'allarme comune di ha-reef-card raccoglie. Un sensore attivo nell'uso normale può essere escluso da solo. |
+| **Messaggio di avviso dell'apparecchio** | Inoltra il messaggio di avviso con cui un apparecchio risponde a un comando, una volta, al suo arrivo. |
+| **Batteria scarica** | Senza sorprese. |
 | **Avanzamento impazzito (RSMAT)** | Avvisa quando un ReefMat svolge più tappeto nella finestra di osservazione di quanto la soglia consenta. Il messaggio porta i centimetri svolti e la finestra: prima di sospettare del tappeto, guarda cosa trattiene l'acqua sotto il rotolo. |
 
 Ogni sezione si disattiva in modo indipendente e ha una propria **lista di

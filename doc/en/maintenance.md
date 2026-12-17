@@ -73,9 +73,12 @@ bell to mute it and an inline slider to change its interval.
 ## Notifications: the alert blueprint
 
 The integration does not notify by itself, on purpose: who to notify, when and
-how is your call. That job is handled by the **ReefBeat watch** blueprint
-shipped with the repository, which also covers abnormal modes, overdue
-calibrations, low battery and unreachable devices.
+how is your call. Overdue tasks, calibrations included, and unreachable devices
+are notified by the [Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints)
+blueprint, shared by the whole ecosystem. The **ReefBeat watch** blueprint
+shipped with the integration covers what is specific to Red Sea devices:
+abnormal modes, the problems the devices report, their alert messages, low
+battery and a roller running away.
 
 ### Installation
 
@@ -94,17 +97,15 @@ ReefBeat watch (redsea)*.
 
 ### Configuration
 
-Only the first field is mandatory:
+Only the recipients need filling in:
 
 | Section | What it does |
 | ------- | ------------ |
-| **Notification targets** | The mobile devices to notify, picked from the device selector. The `notify.mobile_app_*` service is resolved for you. An optional Android notification channel can be set (default `ReefBeat`). |
-| **Maintenance overdue** | Alerts when a task passes its due date. *Respect the per-task notification switches* (on by default) makes the automation obey the `switch.*_notify` entities, so muting a task in the card also silences the automation. |
-| **Abnormal mode** | Alerts when a device leaves its expected mode. `off_grace_minutes` (5 by default) avoids false alerts during a feeding cycle or a short manual intervention. |
-| **Calibration overdue** | ReefDose heads and ReefRun skimmer calibrations. |
-| **Sensor calibration delay (RSRUN)** | Full-cup and overskimming sensors of the ReefRun skimmers. |
-| **Device alert message** | Relays the alert messages sent by the devices themselves. |
-| **Low battery** / **Device unreachable** | Self-explanatory. |
+| **Notification targets** | The recipients: notify entities — a phone, a notify group made as a helper, any other notify entity — and, typed by name, notify actions such as a group of `configuration.yaml`. Put your phones in a group: when you change phone you edit the group, not the automations. A phone is still reached through its `notify.mobile_app_*` action, resolved for you, so a new alert replaces the previous one. The former device selector still works but is deprecated. An optional Android notification channel can be set (default `ReefBeat`). |
+| **Abnormal mode** | Alerts when the mode of a device is not one of the normal modes, a list you can edit: a blockage, a leak, an end of roll, and any mode the list does not know. A device that is off is reported only after a delay (5 minutes by default), so a feeding cycle or a short intervention raises nothing. |
+| **Problem reported by a device** | Alerts for every problem sensor of the integration that is on — a leak, a missing pump or sensor, a head to recalibrate, an ATO fault, a regulation alarm… — the alarms the common alarm of ha-reef-card gathers. A sensor that is on in normal use can be excluded on its own. |
+| **Device alert message** | Relays the alert message a device answers to a command, once, when it arrives. |
+| **Low battery** | Self-explanatory. |
 | **Roller running away (RSMAT)** | Alerts when a ReefMat winds more mat over the watch window than its threshold allows. The message carries the centimetres wound and the window: before suspecting the mat, look at what holds the water back under the roll. |
 
 Every section can be turned off independently and has its own **exclusion list**,

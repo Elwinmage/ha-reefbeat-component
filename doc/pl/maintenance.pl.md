@@ -72,9 +72,13 @@ jako wykonanego, dzwonkiem do wyciszenia i suwakiem do zmiany interwału.
 ## Powiadomienia: blueprint alertów
 
 Integracja celowo nie powiadamia sama: kogo, kiedy i jak zawiadomić, to twoja
-decyzja. Tym zajmuje się blueprint **ReefBeat watch** dołączony do repozytorium,
-który obejmuje także nietypowe tryby, zaległe kalibracje, słabe baterie i
-nieosiągalne urządzenia.
+decyzja. O zaległych zadaniach, w tym kalibracjach, i o nieosiągalnych
+urządzeniach powiadamia blueprint
+[Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints),
+wspólny dla całego ekosystemu. Blueprint **ReefBeat watch** dołączony do
+integracji obejmuje to, co właściwe urządzeniom Red Sea: nietypowe tryby,
+problemy zgłaszane przez urządzenia, ich komunikaty alarmowe, słabe baterie i
+niekontrolowane przewijanie.
 
 ### Instalacja
 
@@ -93,17 +97,15 @@ ReefBeat watch (redsea)*.
 
 ### Konfiguracja
 
-Obowiązkowe jest tylko pierwsze pole:
+Wystarczy podać odbiorców:
 
 | Sekcja | Rola |
 | ------ | ---- |
-| **Cele powiadomień** | Telefony do powiadomienia, wybrane w selektorze urządzeń. Usługa `notify.mobile_app_*` jest ustalana automatycznie. Można podać kanał powiadomień Android (domyślnie `ReefBeat`). |
-| **Zaległa konserwacja** | Ostrzega, gdy zadanie przekroczy termin. Opcja *Respektuj przełączniki powiadomień poszczególnych zadań* (domyślnie włączona) sprawia, że automatyzacja słucha encji `switch.*_notify`: wyciszenie zadania w karcie wycisza też automatyzację. |
-| **Nietypowy tryb** | Ostrzega, gdy urządzenie opuści oczekiwany tryb. `off_grace_minutes` (domyślnie 5) zapobiega fałszywym alertom podczas karmienia lub krótkiej interwencji ręcznej. |
-| **Zaległa kalibracja** | Głowice ReefDose i kalibracje odpieniaczy ReefRun. |
-| **Opóźnienie kalibracji sond (RSRUN)** | Sondy pełnego kubka i nadmiernego odpieniania w odpieniaczach ReefRun. |
-| **Komunikat alarmowy urządzenia** | Przekazuje komunikaty wysyłane przez same urządzenia. |
-| **Niski poziom baterii** / **Urządzenie nieosiągalne** | Bez niespodzianek. |
+| **Cele powiadomień** | Odbiorcy: encje notify — telefon, grupa powiadomień utworzona jako pomocnik, dowolna inna encja notify — oraz wpisane z nazwy akcje notify, na przykład grupa z `configuration.yaml`. Umieść telefony w grupie: przy zmianie telefonu zmieniasz grupę, a nie automatyzacje. Do telefonu nadal trafia się przez jego akcję `notify.mobile_app_*`, ustalaną automatycznie, dzięki czemu nowy alert zastępuje poprzedni. Dawny selektor urządzeń nadal działa, ale jest przestarzały. Można podać kanał powiadomień Android (domyślnie `ReefBeat`). |
+| **Nietypowy tryb** | Ostrzega, gdy tryb urządzenia nie należy do trybów normalnych, czyli listy, którą możesz zmienić: blokada, wyciek, koniec rolki i każdy tryb, którego lista nie zna. Wyłączone urządzenie jest zgłaszane dopiero po opóźnieniu (domyślnie 5 minut), aby karmienie lub krótka interwencja niczego nie wywołały. |
+| **Problem zgłoszony przez urządzenie** | Ostrzega o każdym aktywnym czujniku problemu integracji — wyciek, brak pompy lub sondy, głowica do ponownej kalibracji, usterka ATO, alarm regulacji… — czyli o alarmach, które zbiera wspólny alarm ha-reef-card. Czujnik aktywny podczas normalnej pracy można wykluczyć osobno. |
+| **Komunikat alarmowy urządzenia** | Przekazuje komunikat alarmowy, którym urządzenie odpowiada na polecenie, raz, gdy nadejdzie. |
+| **Niski poziom baterii** | Bez niespodzianek. |
 | **Niekontrolowane przewijanie (RSMAT)** | Ostrzega, gdy ReefMat przewija w oknie obserwacji więcej maty, niż pozwala jego próg. Komunikat niesie przewinięte centymetry i okno: zanim zaczniesz podejrzewać matę, sprawdź, co zatrzymuje wodę pod rolką. |
 
 Każdą sekcję można wyłączyć niezależnie i każda ma własną **listę wykluczeń**:

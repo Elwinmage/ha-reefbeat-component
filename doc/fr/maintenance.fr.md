@@ -76,9 +76,13 @@ sourdine et un curseur en ligne pour changer son intervalle.
 ## Notifications : le blueprint d'alertes
 
 L'intégration ne notifie pas d'elle-même, et c'est volontaire : qui prévenir,
-quand et comment vous regarde. Ce rôle revient au blueprint **ReefBeat watch**
-livré avec le dépôt, qui couvre aussi les modes anormaux, les calibrations en
-retard, les batteries faibles et les appareils injoignables.
+quand et comment vous regarde. Les tâches en retard, calibrations comprises, et
+les appareils injoignables sont notifiés par le blueprint
+[Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints),
+commun à tout l'écosystème. Le blueprint **ReefBeat watch** livré avec
+l'intégration couvre ce qui est propre aux appareils Red Sea : les modes
+anormaux, les problèmes que signalent les appareils, leurs messages d'alerte,
+les batteries faibles et le déroulage emballé.
 
 ### Installation
 
@@ -97,17 +101,15 @@ Utiliser un blueprint → ReefBeat watch (redsea)*.
 
 ### Configuration
 
-Seul le premier champ est obligatoire :
+Seuls les destinataires sont à renseigner :
 
 | Section | Rôle |
 | ------- | ---- |
-| **Cibles de notification** | Les appareils mobiles à prévenir, choisis dans le sélecteur d'appareils. Le service `notify.mobile_app_*` est résolu pour vous. Un canal de notification Android peut être précisé (`ReefBeat` par défaut). |
-| **Maintenance en retard** | Alerte dès qu'une tâche dépasse son échéance. L'option *Respecter les interrupteurs de notification par tâche* (activée par défaut) fait obéir l'automatisation aux entités `switch.*_notify` : mettre une tâche en sourdine dans la carte fait donc aussi taire l'automatisation. |
-| **Mode anormal** | Alerte quand un appareil quitte son mode attendu. `off_grace_minutes` (5 par défaut) évite les fausses alertes pendant un cycle de nourrissage ou une courte intervention manuelle. |
-| **Calibration en retard** | Têtes de ReefDose et calibrations d'écumeur ReefRun. |
-| **Délai de calibration des sondes (RSRUN)** | Sondes de coupelle pleine et de sur-écumage des écumeurs ReefRun. |
-| **Message d'alerte de l'appareil** | Relaie les messages d'alerte émis par les appareils eux-mêmes. |
-| **Batterie faible** / **Appareil injoignable** | Sans surprise. |
+| **Cibles de notification** | Les destinataires : des entités notify — un téléphone, un groupe de notification créé comme entrée, toute autre entité notify — et, saisies par leur nom, des actions notify comme un groupe de `configuration.yaml`. Mettez vos téléphones dans un groupe : quand vous changez de téléphone, vous modifiez le groupe, pas les automatisations. Un téléphone reste joint par son action `notify.mobile_app_*`, résolue pour vous, si bien qu'une nouvelle alerte remplace la précédente. L'ancien sélecteur d'appareils fonctionne toujours mais est obsolète. Un canal de notification Android peut être précisé (`ReefBeat` par défaut). |
+| **Mode anormal** | Alerte quand le mode d'un appareil n'est pas l'un des modes normaux, une liste que vous pouvez modifier : un blocage, une fuite, une fin de rouleau, et tout mode que la liste ne connaît pas. Un appareil à l'arrêt n'est signalé qu'après un délai (5 minutes par défaut), pour qu'un cycle de nourrissage ou une courte intervention ne déclenche rien. |
+| **Problème signalé par un appareil** | Alerte pour chaque capteur de problème de l'intégration qui est actif — fuite, pompe ou capteur manquant, tête à recalibrer, défaut d'osmolateur, alarme de régulation… — soit les alarmes que regroupe l'alarme commune de ha-reef-card. Un capteur actif en usage normal peut être exclu à lui seul. |
+| **Message d'alerte de l'appareil** | Relaie le message d'alerte qu'un appareil renvoie à une commande, une fois, à son arrivée. |
+| **Batterie faible** | Sans surprise. |
 | **Déroulage emballé (RSMAT)** | Alerte quand un ReefMat déroule plus de tapis sur la fenêtre de surveillance que son seuil ne l'autorise. Le message porte les centimètres déroulés et la fenêtre : avant de soupçonner le tapis, regardez ce qui retient l'eau sous le rouleau. |
 
 Chaque section se désactive indépendamment et dispose de sa propre **liste

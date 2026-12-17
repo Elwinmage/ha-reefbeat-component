@@ -77,9 +77,13 @@ Intervalls.
 ## Benachrichtigungen: das Alarm-Blueprint
 
 Die Integration benachrichtigt bewusst nicht selbst: wen, wann und wie
-informiert wird, entscheidest du. Diese Rolle übernimmt das mitgelieferte
-Blueprint **ReefBeat watch**, das auch ungewöhnliche Modi, überfällige
-Kalibrierungen, schwache Batterien und nicht erreichbare Geräte abdeckt.
+informiert wird, entscheidest du. Überfällige Aufgaben, Kalibrierungen
+eingeschlossen, und nicht erreichbare Geräte meldet das Blueprint
+[Reef maintenance watch](https://github.com/Elwinmage/ha-reef-blueprints),
+das dem ganzen Ökosystem gemeinsam ist. Das mit der Integration gelieferte
+Blueprint **ReefBeat watch** deckt ab, was den Red-Sea-Geräten eigen ist:
+ungewöhnliche Modi, von den Geräten gemeldete Probleme, ihre Alarmmeldungen,
+schwache Batterien und einen Vorschub außer Kontrolle.
 
 ### Installation
 
@@ -99,17 +103,15 @@ Blueprint verwenden → ReefBeat watch (redsea)*.
 
 ### Konfiguration
 
-Nur das erste Feld ist Pflicht:
+Nur die Empfänger müssen ausgefüllt werden:
 
 | Abschnitt | Rolle |
 | --------- | ----- |
-| **Benachrichtigungsziele** | Die zu benachrichtigenden Mobilgeräte, ausgewählt im Geräteauswahlfeld. Der Dienst `notify.mobile_app_*` wird automatisch ermittelt. Ein Android-Benachrichtigungskanal lässt sich angeben (Standard `ReefBeat`). |
-| **Wartung überfällig** | Meldet, wenn eine Aufgabe ihre Frist überschreitet. Die Option *Benachrichtigungsschalter je Aufgabe beachten* (standardmäßig aktiv) lässt die Automatisierung den `switch.*_notify`-Entitäten folgen: eine in der Karte stummgeschaltete Aufgabe schweigt damit auch in der Automatisierung. |
-| **Ungewöhnlicher Modus** | Meldet, wenn ein Gerät seinen erwarteten Modus verlässt. `off_grace_minutes` (Standard 5) verhindert Fehlalarme während eines Fütterungszyklus oder eines kurzen manuellen Eingriffs. |
-| **Kalibrierung überfällig** | ReefDose-Köpfe und Kalibrierungen der ReefRun-Abschäumer. |
-| **Verzögerung der Sondenkalibrierung (RSRUN)** | Sonden für vollen Becher und Überschäumen der ReefRun-Abschäumer. |
-| **Alarmmeldung des Geräts** | Leitet die von den Geräten selbst gesendeten Alarmmeldungen weiter. |
-| **Schwache Batterie** / **Gerät nicht erreichbar** | Ohne Überraschungen. |
+| **Benachrichtigungsziele** | Die Empfänger: notify-Entitäten — ein Telefon, eine als Helfer angelegte Benachrichtigungsgruppe, jede andere notify-Entität — und, mit Namen eingegeben, Notify-Aktionen wie eine Gruppe aus `configuration.yaml`. Legen Sie Ihre Telefone in eine Gruppe: beim Telefonwechsel ändern Sie die Gruppe, nicht die Automatisierungen. Ein Telefon wird weiterhin über seine Aktion `notify.mobile_app_*` erreicht, die automatisch ermittelt wird, sodass eine neue Meldung die vorige ersetzt. Die frühere Geräteauswahl funktioniert noch, ist aber veraltet. Ein Android-Benachrichtigungskanal lässt sich angeben (Standard `ReefBeat`). |
+| **Ungewöhnlicher Modus** | Meldet, wenn der Modus eines Geräts nicht zu den normalen Modi gehört, einer Liste, die du anpassen kannst: eine Blockade, ein Leck, ein Rollenende und jeder Modus, den die Liste nicht kennt. Ein ausgeschaltetes Gerät wird erst nach einer Verzögerung gemeldet (Standard 5 Minuten), damit ein Fütterungszyklus oder ein kurzer Eingriff nichts auslöst. |
+| **Von einem Gerät gemeldetes Problem** | Meldet jeden aktiven Problemsensor der Integration — Leck, fehlende Pumpe oder Sonde, neu zu kalibrierender Kopf, ATO-Fehler, Regelungsalarm… —, also die Alarme, die der gemeinsame Alarm von ha-reef-card zusammenfasst. Ein im Normalbetrieb aktiver Sensor lässt sich einzeln ausschließen. |
+| **Alarmmeldung des Geräts** | Leitet die Alarmmeldung weiter, mit der ein Gerät auf einen Befehl antwortet, einmal, bei ihrem Eintreffen. |
+| **Schwache Batterie** | Ohne Überraschungen. |
 | **Vorschub außer Kontrolle (RSMAT)** | Warnt, wenn ein ReefMat über das Beobachtungsfenster mehr Matte abwickelt, als seine Schwelle erlaubt. Die Meldung trägt die abgewickelten Zentimeter und das Fenster: bevor Sie die Matte verdächtigen, schauen Sie, was das Wasser unter der Rolle zurückhält. |
 
 Jeder Abschnitt lässt sich einzeln abschalten und hat eine eigene

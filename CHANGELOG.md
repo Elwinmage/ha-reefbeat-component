@@ -14,6 +14,57 @@
   left as you made it. A copy imported by URL before (in
   `blueprints/automation/Elwinmage/`) is kept up to date too, never created.
 
+### Blueprints: who is notified
+
+- ⚠️ **Check your automations.** The blueprints no longer pick phones from the
+  list of mobile devices. An automation made before keeps notifying, but its
+  phones now sit in a deprecated field, folded under *Former setting*: open
+  the automation, choose your recipients in the new field and empty the old
+  one. It will be removed in a later version.
+- The recipients of `redsea_alerts`, of the heater test and of the
+  relay watch are **notify entities**: a phone, a notify group made as a
+  helper, or any other notify entity. A group is opened up into its members,
+  so the day you change phone you edit the group and every automation
+  follows. Notify actions typed by name are accepted too, for a group declared
+  in `configuration.yaml`.
+- A phone is still reached through its `notify.mobile_app_*` action, so a new
+  alert keeps replacing the previous one (`tag`, `channel`); the other notify
+  entities receive the title and the message. That action is registered when
+  Home Assistant starts: restart it once after adding a phone, or renaming it
+  in the app.
+- A recipient that no longer exists (a phone removed from Home Assistant, a
+  deleted group) no longer stops the automation: it is left out, the others
+  are notified, and a persistent notification names it.
+- ⚠️ The heater test shipped is the one of ha-reef-blueprints 1.4.0: each
+  heater has its own section, with its switch and its power sensor, in place
+  of the two lists. An automation made from an earlier version of that
+  blueprint has to be filled in again.
+
+### ReefBeat watch blueprint: alerts are raised again
+
+- ⚠️ **Expect notifications that never came.** Since its v0.2.6 the blueprint
+  (`redsea_alerts`) raised no alert at all: it looked for the entities of the
+  integration in the wrong place and found none. It is rebuilt (v0.5.0) on
+  what the integration exposes, so its first run after the update reports
+  what is wrong right now.
+- **Abnormal mode** reports any mode outside a list of normal modes you can
+  edit (auto, manual, timer, controller, semi-automatic, feeding, maintenance,
+  calibration, preview, priming, setup, user test, shortcut off delay). `off`
+  is reported after a delay you can set, 5 minutes by default.
+- **Problem reported by a device** is new: every problem sensor of the
+  integration that is on — a leak, a missing pump or sensor, a head to
+  recalibrate, an ATO fault, a regulation alarm… — as the common alarm of
+  ha-reef-card gathers them. A sensor that is on in normal use, such as the
+  auto regulation of a skimmer, can be excluded on its own.
+- **Device alert message** is read from the *Last alert message* sensor and
+  sent once, when the message arrives.
+- The three calibration sections are gone: calibrations are maintenance tasks,
+  notified by the Reef maintenance watch blueprint. An automation made before
+  keeps loading; the settings of those sections are ignored.
+- An alert that lasts rings the phone once, then is updated silently, instead
+  of ringing at every 5-minute check. Excluding a device now also excludes its
+  heads or pumps, as the blueprint always said.
+
 ### Dose regulation: the dose proposed to whoever records the test
 
 - ReefTank can now ask the heads what a test it records leads to, and send an
