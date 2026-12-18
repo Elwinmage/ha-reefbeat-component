@@ -2,6 +2,12 @@
 
 ## MODIFICATIONS
 
+## FIXES
+
+# v3.8.0
+
+## MODIFICATIONS
+
 ### Fix: devices in double, impossible to delete (#166)
 
 - An installation older than v2.0.0 kept the devices its ReefDose heads and
@@ -29,18 +35,6 @@
   device's config entry, and the task is reset under its serial, where the
   maintenance entities read it. The `serial` of the answer is that serial.
 
-### Blueprints installed with the integration
-
-- The blueprints shipped with redsea — `redsea_alerts`, and the heater test
-  (`reef_heater_test`) and relay watch (`reef_relay_watch`) of
-  ha-reef-blueprints — are installed when Home Assistant starts, in its
-  language (English when a blueprint has no translation), in
-  `blueprints/automation/redsea/`. Nothing to import any more.
-- An update of the integration, or another language for Home Assistant,
-  updates them and reloads the automations; a blueprint you edit or delete is
-  left as you made it. A copy imported by URL before (in
-  `blueprints/automation/Elwinmage/`) is kept up to date too, never created.
-
 ### Blueprints: who is notified
 
 - ⚠️ **Check your automations.** The blueprints no longer pick phones from the
@@ -62,7 +56,7 @@
 - A recipient that no longer exists (a phone removed from Home Assistant, a
   deleted group) no longer stops the automation: it is left out, the others
   are notified, and a persistent notification names it.
-- ⚠️ The heater test shipped is the one of ha-reef-blueprints 1.4.0: each
+- ⚠️ The heater test shipped is the one of ha-reef-blueprints 1.5.0: each
   heater has its own section, with its switch and its power sensor, in place
   of the two lists. An automation made from an earlier version of that
   blueprint has to be filled in again.
@@ -115,6 +109,31 @@
   the next sync. KH, calcium, magnesium, potassium, nitrate and phosphate were
   not concerned.
 
+## FIXES
+
+- Home Assistant 2026.12 no longer logs "uses `DeviceInfo` as a dict"
+  warnings at start (#164). The devices of the ReefDose heads, ReefRun pumps
+  and cloud aquariums are built as real `DeviceInfo`, read through
+  `as_dict()` where Home Assistant has it (dict-style access stops working in
+  2027.12). Same devices and identifiers as before: nothing to migrate. The
+  ReefDose number entities also lose a device info they built and never used.
+
+# v3.7.0
+
+## MODIFICATIONS
+
+### Blueprints installed with the integration
+
+- The blueprints shipped with redsea — `redsea_alerts`, and the heater test
+  (`reef_heater_test`) and relay watch (`reef_relay_watch`) of
+  ha-reef-blueprints — are installed when Home Assistant starts, in its
+  language (English when a blueprint has no translation), in
+  `blueprints/automation/redsea/`. Nothing to import any more.
+- An update of the integration, or another language for Home Assistant,
+  updates them and reloads the automations; a blueprint you edit or delete is
+  left as you made it. A copy imported by URL before (in
+  `blueprints/automation/Elwinmage/`) is kept up to date too, never created.
+
 ### Dose regulation: tests recorded in ReefTank, and the current dose confirmed
 
 - A test recorded in a ReefTank aquarium (`reeftank.water_test`, or the
@@ -134,6 +153,10 @@
   proposal, following the ReefTank tests) moved to `regulation_core.py`, with
   no Home Assistant import: ha-aquamedic-component uses a copy of it for the
   assisted dosing of the Reefdoser EVO, so both dosers propose the same doses.
+
+# v3.6.0
+
+## MODIFICATIONS
 
 ### ReefMat: the alarm of a roller running away
 
@@ -155,6 +178,10 @@
   centimetres wound and the window they were wound over. Being a problem
   sensor, the alarm also joins the common alarm of the reef card on its own.
 
+# v3.5.0
+
+## MODIFICATIONS
+
 ### ReefRun: the skimmer saying it regulates itself
 
 - A new **Auto regulation** sensor (a problem sensor, one per skimmer pump) is
@@ -165,6 +192,10 @@
   reef card and can be notified like any other problem sensor.
 - Its attributes carry `scheduled_intensity`, `running_intensity` and their
   `deviation`, which the reef card draws on the speed schedule.
+
+# v3.3.0
+
+## MODIFICATIONS
 
 ### ReefDose: parameters and water tests from the reeftech-catalog
 
@@ -185,6 +216,10 @@
   result out with the table of the test.
 - Needs a catalog `parameters` release carrying `regulation`
   (`min_integration.redsea`).
+
+# v3.1.0
+
+## MODIFICATIONS
 
 ### ReefDose: supplements from the reeftech-catalog
 
@@ -208,6 +243,9 @@
   moved to the catalog too, as verified `effects`.
 - The catalog runs only when a ReefDose is configured.
 
+# v3.0.1
+
+## MODIFICATIONS
 
 ### ReefDose: ReefCare parts as standalone supplements
 
@@ -220,6 +258,10 @@
   supplement available before the call returns (the event was dispatched
   later): a `text.set_value` sent right after it, as the card does when
   renaming a container, no longer hits an unavailable entity.
+
+# v3.0.0
+
+## MODIFICATIONS
 
 ### `reef_role` on socket and port switches
 
@@ -795,6 +837,30 @@ commands carry nothing more. Two gaps closed:
   tree.
 - `websocket_api` added to the manifest dependencies.
 
+## FIXES
+
+- Faster start: the entities are no longer updated before being added
+  (`update_before_add`). That update asked each device for a full poll,
+  after a 2 s pause, right after the one that had just filled the cache:
+  every platform waited for it ("Setup of … platform redsea is taking over
+  10 seconds"), and each device was polled twice in a row. The entities
+  take their state from the cache, read just before.
+- A number restored at start no longer hides the value the device just
+  gave: only a value Home Assistant keeps itself (`$.local…`, such as the
+  manual dose volume) is restored over the cache, a value of the device
+  only when the device told nothing for it. A restored value used to stay
+  until the next poll, and for good in a config source (device settings,
+  LED offset…), which the polling never reads again.
+
+- Cloud aquariums: the devices of an aquarium are found with
+  `async_get_devices` instead of the deprecated `async_get_device` (device
+  identifiers are only unique within a config entry; it stops working in
+  Home Assistant 2027.8).
+
+# v2.7.0
+
+## MODIFICATIONS
+
 ### RSWAVE
 
 - The `wave_type` sensor carries the whole day program in a `schedule`
@@ -967,6 +1033,57 @@ commands carry nothing more. Two gaps closed:
    inspection* (1 month by default, 1 to 3 months) and *Remove dust and salt
    deposits* (3 months by default, 2 to 4 months). Red Sea publishes no
    upkeep schedule for it: they follow general reef-keeping practice.
+
+# v2.6.3
+
+## MODIFICATIONS
+
+### RSCONTROL
+ - ATO module (the Red Sea ATO kit: a pump on a 12V port and an ATO probe),
+   from a capture of the app installing it and its code. The per-port ATO
+   entities built so far read RSATO+ fields and are replaced: a port holding
+   the kit is of type `ato`, and its `/dashboard.ports` entry carries
+   `auto_fill`, `today_volume`, `volume_left`, `is_pump_on`,
+   `last_pump_on_cause` and `uid`, its `mode` reporting the module's faults
+   (`missing_pump`, `stalled`, `empty`, `timeout`, `leak`,
+   `port_malfunction`, as the app's `ControlPort.getAtoError` reads them).
+   - New options-flow step **Install the ATO module** (once an ATO probe is
+     installed and a port is free), following the app's wizard:
+     `POST /port/<n>/install {"uid", "type": "ato"}`,
+     `POST /ato/update-volume {"volume"}`, `PUT /ato/configuration
+     {"volume_left", "port_index", "hose": {"length", "height"}, "auto_fill",
+     "notify", "rvm_enabled"}`, then `PUT /ports/config` naming the port
+     `ATO Module` and handing it the hub's button.
+   - `/ato/configuration` is polled (as a config source) only while a module
+     is installed; its `PUT` answers the whole configuration, which replaces
+     the cached one at once.
+   - Entities of the module's port: sensors `port_N_ato_status` (`ok` or the
+     fault), `port_N_today_volume`, `port_N_volume_left`,
+     `port_N_last_pump_on_cause`; binary sensors `port_N_is_pump_on`,
+     `port_N_ato_fault`; switches `port_N_ato_auto_fill`,
+     `port_N_ato_volume_monitor` (`rvm_enabled`), `port_N_ato_notify`,
+     `port_N_ato_temp_log`; numbers `port_N_ato_volume_left`
+     (`POST /ato/update-volume`), `port_N_ato_hose_length` /
+     `port_N_ato_hose_height` (cm), `port_N_ato_flow_rate` (pump flow rate
+     override, `pump_override.flow_rate_override` in mL, 0.2 to 4 L/min as in
+     the app, 0 back to default: `-1`); buttons `port_N_ato_resume`
+     (`POST /ato/resume`, available only during a fault),
+     `port_N_ato_manual_pump` and `port_N_ato_stop` (from the app's code).
+   - The `port_N_state` of the module's port follows its pump (`on` /
+     `standby`): the hub reports no `state` for it.
+   - Uninstalling the module's port removes its entities (from the
+     registry, at once): from Home Assistant, the card or the ReefBeat app
+     (seen on the next poll), or while Home Assistant was stopped (at
+     setup). A module installed outside the options flow reloads the entry
+     so its entities are built.
+   - An ATO probe added from Home Assistant is named `ATO Temp. <uid>`, as
+     the app does (`Temp. osmolateur 24E` in French).
+
+# v2.6.0
+
+## MODIFICATIONS
+
+### RSPOWER
  - Calibration against a reference temperature (number
    `temperature_calibration`) replaces the `temperature_offset` number, as
    on the RSCONTROL probes (see there). `temperature_offset` is purged from
@@ -1026,45 +1143,6 @@ commands carry nothing more. Two gaps closed:
    per EC probe). Temperature probes still get no calibration reminder.
    Only the defaults change: an interval already set by the user is kept,
    so a pH or ORP interval chosen under the old ranges should be set again.
- - ATO module (the Red Sea ATO kit: a pump on a 12V port and an ATO probe),
-   from a capture of the app installing it and its code. The per-port ATO
-   entities built so far read RSATO+ fields and are replaced: a port holding
-   the kit is of type `ato`, and its `/dashboard.ports` entry carries
-   `auto_fill`, `today_volume`, `volume_left`, `is_pump_on`,
-   `last_pump_on_cause` and `uid`, its `mode` reporting the module's faults
-   (`missing_pump`, `stalled`, `empty`, `timeout`, `leak`,
-   `port_malfunction`, as the app's `ControlPort.getAtoError` reads them).
-   - New options-flow step **Install the ATO module** (once an ATO probe is
-     installed and a port is free), following the app's wizard:
-     `POST /port/<n>/install {"uid", "type": "ato"}`,
-     `POST /ato/update-volume {"volume"}`, `PUT /ato/configuration
-     {"volume_left", "port_index", "hose": {"length", "height"}, "auto_fill",
-     "notify", "rvm_enabled"}`, then `PUT /ports/config` naming the port
-     `ATO Module` and handing it the hub's button.
-   - `/ato/configuration` is polled (as a config source) only while a module
-     is installed; its `PUT` answers the whole configuration, which replaces
-     the cached one at once.
-   - Entities of the module's port: sensors `port_N_ato_status` (`ok` or the
-     fault), `port_N_today_volume`, `port_N_volume_left`,
-     `port_N_last_pump_on_cause`; binary sensors `port_N_is_pump_on`,
-     `port_N_ato_fault`; switches `port_N_ato_auto_fill`,
-     `port_N_ato_volume_monitor` (`rvm_enabled`), `port_N_ato_notify`,
-     `port_N_ato_temp_log`; numbers `port_N_ato_volume_left`
-     (`POST /ato/update-volume`), `port_N_ato_hose_length` /
-     `port_N_ato_hose_height` (cm), `port_N_ato_flow_rate` (pump flow rate
-     override, `pump_override.flow_rate_override` in mL, 0.2 to 4 L/min as in
-     the app, 0 back to default: `-1`); buttons `port_N_ato_resume`
-     (`POST /ato/resume`, available only during a fault),
-     `port_N_ato_manual_pump` and `port_N_ato_stop` (from the app's code).
-   - The `port_N_state` of the module's port follows its pump (`on` /
-     `standby`): the hub reports no `state` for it.
-   - Uninstalling the module's port removes its entities (from the
-     registry, at once): from Home Assistant, the card or the ReefBeat app
-     (seen on the next poll), or while Home Assistant was stopped (at
-     setup). A module installed outside the options flow reloads the entry
-     so its entities are built.
-   - An ATO probe added from Home Assistant is named `ATO Temp. <uid>`, as
-     the app does (`Temp. osmolateur 24E` in French).
  - Leak probes tell where the water comes from. `/dashboard` only has the
    boolean `detected`; the origin is in the probe's own reading
    (`GET /probe?type=leak&uid=…` → `leak_status`: `dry`,
@@ -1135,6 +1213,10 @@ commands carry nothing more. Two gaps closed:
    probe. They carry no `probe_index`: these attributes are set once at
    setup, and only the measurement sensors track the live position.
 
+# v2.5.0
+
+## MODIFICATIONS
+
 ### RSATO
  - New `buzzer_enabled` switch on the RSATO+: enables/disables the leak alarm
    buzzer. Reverse-engineered from the Red Sea Android app
@@ -1190,30 +1272,6 @@ commands carry nothing more. Two gaps closed:
    `entity.binary_sensor.buzzer_enabled` removed with its entity.
 
 ## FIXES
-
-- Home Assistant 2026.12 no longer logs "uses `DeviceInfo` as a dict"
-  warnings at start (#164). The devices of the ReefDose heads, ReefRun pumps
-  and cloud aquariums are built as real `DeviceInfo`, read through
-  `as_dict()` where Home Assistant has it (dict-style access stops working in
-  2027.12). Same devices and identifiers as before: nothing to migrate. The
-  ReefDose number entities also lose a device info they built and never used.
-- Faster start: the entities are no longer updated before being added
-  (`update_before_add`). That update asked each device for a full poll,
-  after a 2 s pause, right after the one that had just filled the cache:
-  every platform waited for it ("Setup of … platform redsea is taking over
-  10 seconds"), and each device was polled twice in a row. The entities
-  take their state from the cache, read just before.
-- A number restored at start no longer hides the value the device just
-  gave: only a value Home Assistant keeps itself (`$.local…`, such as the
-  manual dose volume) is restored over the cache, a value of the device
-  only when the device told nothing for it. A restored value used to stay
-  until the next poll, and for good in a config source (device settings,
-  LED offset…), which the polling never reads again.
-
-- Cloud aquariums: the devices of an aquarium are found with
-  `async_get_devices` instead of the deprecated `async_get_device` (device
-  identifiers are only unique within a config entry; it stops working in
-  Home Assistant 2027.8).
 
 ### RSCONTROL probes
  - The probe-scoped maintenance tasks were built by `button.py` and
