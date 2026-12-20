@@ -1,0 +1,93 @@
+{
+  "brand": "Red Sea",
+  "name": "Nitrate Test Kit",
+  "tests": [
+    {
+      "parameter": "no3",
+      "unit": "ppm",
+      "method": "direct",
+      "reaction_time_s": 540,
+      "range": {
+        "min": 0,
+        "max": 50
+      },
+      "chart": {
+        "view": "top",
+        "card": {
+          "width_mm": 110,
+          "height_mm": 75
+        },
+        "swatches": [
+          {
+            "value": 0,
+            "areas": [
+              {
+                "x": 0.229,
+                "y": 0.326,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 2,
+            "areas": [
+              {
+                "x": 0.189,
+                "y": 0.639,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 5,
+            "areas": [
+              {
+                "x": 0.471,
+                "y": 0.656,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 10,
+            "areas": [
+              {
+                "x": 0.489,
+                "y": 0.381,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 20,
+            "areas": [
+              {
+                "x": 0.741,
+                "y": 0.343,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 50,
+            "areas": [
+              {
+                "x": 0.746,
+                "y": 0.698,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "verified": false,
+  "source": "Swatch values printed on the colour card; swatch positions measured on a photo of the card, approximate (a reader lets the user adjust them)"
+}

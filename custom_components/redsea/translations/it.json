@@ -428,6 +428,9 @@
       },
       "maint_control_probe_refractometer_check": {
         "name": "Controllo con rifrattometro della sonda {probe}"
+      },
+      "catalog_update_now": {
+        "name": "Aggiorna ora"
       }
     },
     "light": {

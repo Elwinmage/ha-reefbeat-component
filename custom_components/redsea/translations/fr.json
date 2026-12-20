@@ -427,6 +427,9 @@
       },
       "maint_control_probe_refractometer_check": {
         "name": "Contrôle réfractomètre de la sonde {probe}"
+      },
+      "catalog_update_now": {
+        "name": "Mettre à jour maintenant"
       }
     },
     "light": {

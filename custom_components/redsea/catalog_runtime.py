@@ -25,7 +25,7 @@ built-in snapshot (`catalog_builtin/` next to this file) and the user folders,
 serves the visuals at `/<domain>_catalog/{builtin,shared,user}/...` (the pack at
 `/reeftech_catalog_pack/<section>/...`) and answers the cards on the websocket
 (`<domain>/catalog`, `<domain>/catalog/subscribe`, and for the equipment section
-`<domain>/catalog/maintenance`).
+`<domain>/catalog/maintenance`; `CatalogSpec.websocket` names them otherwise).
 
 An integration too old for the current release (`min_integration`) does not use
 the shared pack: it keeps the pack of its own folder `<config>/<domain>/catalog/`,
@@ -43,9 +43,10 @@ A tool that is not a reader of the catalog (an editor) takes the shared pack wit
 `async_acquire_pack` and gives it back with `async_release_pack`.
 
 Translation keys expected in the integration: the exceptions
-`catalog_unknown`, `catalog_incompatible` (placeholders `version`, `minimum`)
-and `catalog_install_failed` (placeholder `error`), and the entity name
-`entity.switch.catalog_auto_update`.
+`catalog_unknown`, `catalog_incompatible` (placeholders `version`, `minimum`),
+`catalog_install_failed` and `catalog_check_failed` (placeholder `error`), and
+the entity names `entity.switch.catalog_auto_update` and
+`entity.button.catalog_update_now` (the button needs the button platform).
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.button import ButtonEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.components.websocket_api import async_register_command
@@ -104,7 +106,6 @@ except ImportError:  # pragma: no cover - depends on the installed HA version
 
 from .catalog_pack import (
     MANIFEST_FORMAT,
-    REPO,
     Layer,
     Manifest,
     PackClient,
@@ -117,6 +118,7 @@ from .catalog_pack import (
     plan,
     prepare_staging,
     read_installed,
+    repo_of,
     resolve_maintenance,
     shared_pack_parts,
     shared_user_parts,
@@ -143,10 +145,11 @@ class CatalogSpec:
     """What an integration reads from the catalog."""
 
     domain: str
-    section: str  # equipment | supplements | parameters | water_tests
+    section: str  # a section of REPO, or one declared with register_section
     title: str  # name of the catalog device
     scopes: tuple[str, ...] | None = None  # None keeps every scope
-    repo: str = REPO
+    #: `owner/name` on GitHub; None: the repository publishing the section
+    repo: str | None = None
     check_hours: int = CHECK_HOURS
     #: Folders and URLs of the domain carry the section (`catalog_user_<section>`,
     #: `/<domain>_catalog_<section>/...`): needed from the second section of a
@@ -156,11 +159,25 @@ class CatalogSpec:
     #: Name of the catalog device when the first section of the domain gives it
     #: a name that fits all of them (default: its own title)
     device_title: str | None = None
+    #: Prefix of the websocket commands (`<prefix>/catalog`...), default: the
+    #: domain. For a domain whose own `<domain>/catalog` command serves another
+    #: catalog (reeftank: its fish and coral species)
+    websocket: str | None = None
+
+    @property
+    def command_prefix(self) -> str:
+        """What the websocket commands of the domain start with."""
+        return self.websocket or self.domain
 
     @property
     def suffix(self) -> str:
         """What the folders and URLs of this section add to the plain names."""
         return f"_{self.section}" if self.by_section else ""
+
+    @property
+    def repository(self) -> str:
+        """`owner/name` of the GitHub repository the section is read from."""
+        return self.repo or repo_of(self.section)
 
 
 def signal_catalog_changed(domain: str, section: str | None = None) -> str:
@@ -228,7 +245,9 @@ class SharedPack:
     such an updater keeps the previous pack as its own (see `_preserve`).
     """
 
-    def __init__(self, hass: HomeAssistant, section: str, repo: str = REPO) -> None:
+    def __init__(
+        self, hass: HomeAssistant, section: str, repo: str | None = None
+    ) -> None:
         """Bind to the shared folder of the section."""
         self.hass = hass
         self.section = section
@@ -435,7 +454,7 @@ async def async_acquire_pack(
     *,
     auto: bool = False,
     check_hours: int = CHECK_HOURS,
-    repo: str = REPO,
+    repo: str | None = None,
 ) -> SharedPack:
     """Take the shared pack of a section for a holder, starting it with the first one.
 
@@ -625,12 +644,21 @@ class CatalogUpdater:
         )
 
     def _prepare_folders(self) -> Manifest | None:
-        """Create the folders; read the own pack, or drop it once the shared one serves."""
+        """Create the folders; read the own pack, or drop it once the shared one serves.
+
+        The own pack is emptied, its folder never removed: it is served as a static
+        path, and an install ending while the paths are registered (start-up) must
+        not make the folder vanish under the registration.
+        """
         self.user_root.mkdir(parents=True, exist_ok=True)
         self.shared_root.mkdir(parents=True, exist_ok=True)
-        if self.uses_shared:
-            shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True, exist_ok=True)
+        if self.uses_shared:
+            for child in self.root.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
         return read_installed(self.root, self.spec.section)
 
     async def async_reload(self) -> None:
@@ -721,7 +749,7 @@ class CatalogUpdater:
         return Layer("pack", self.root, f"{base}/pack", own)
 
     def layers(self) -> list[Layer]:
-        """The folders the view is read from, least specific first."""
+        """The folders the view is read from, least specific first. Looks at the disk: never on the event loop."""
         base = f"/{self.spec.domain}_catalog{self.spec.suffix}"
         layers = []
         builtin = builtin_dir(self.spec)
@@ -741,13 +769,15 @@ class CatalogUpdater:
         """Merged catalog as last loaded (loaded at start, reloaded on install)."""
         return self._view or {}
 
+    def _read_view(self) -> dict[str, Any]:
+        """Read the layers and merge them. Runs in an executor: it looks at the folders and reads their files."""
+        return build_view(self.layers(), self.spec.section, self.spec.scopes)
+
     async def async_view(self, refresh: bool = False) -> dict[str, Any]:
         """Merged catalog (built-in < pack < shared user < user), re-read on demand."""
         view = self._view
         if view is None or refresh:
-            view = await self.hass.async_add_executor_job(
-                build_view, self.layers(), self.spec.section, self.spec.scopes
-            )
+            view = await self.hass.async_add_executor_job(self._read_view)
             self._view = view
         return view
 
@@ -783,9 +813,9 @@ async def async_setup_catalog(
         registry[key] = updater
         await updater.async_start()
         await _async_register_paths(hass, updater)
-        _register_websocket(hass, spec.domain)
+        _register_websocket(hass, spec.domain, spec.command_prefix)
         if spec.section == "equipment":
-            _register_maintenance_command(hass, spec.domain)
+            _register_maintenance_command(hass, spec.domain, spec.command_prefix)
     if entry.entry_id not in updater.entry_ids:
         updater.entry_ids.append(entry.entry_id)
     return updater
@@ -851,13 +881,15 @@ def _command_updater(
     return updater
 
 
-def _register_websocket(hass: HomeAssistant, domain: str) -> None:
+def _register_websocket(hass: HomeAssistant, domain: str, prefix: str) -> None:
     """Register the websocket commands of a domain (once per run).
 
     Every command takes an optional `section`; the first section of the domain
     is the default, so that a card asking for a single section need not name it.
+    The commands are named `<prefix>/catalog...` (the prefix: the domain, unless
+    the spec gives another).
     """
-    key = f"websocket_{domain}"
+    key = f"websocket_{prefix}"
     registry = _registry(hass)
     if registry.get(key):
         return
@@ -870,7 +902,7 @@ def _register_websocket(hass: HomeAssistant, domain: str) -> None:
 
     @websocket_command(
         {
-            vol.Required("type"): f"{domain}/catalog",
+            vol.Required("type"): f"{prefix}/catalog",
             vol.Optional("refresh"): bool,
             vol.Optional("section"): str,
         }
@@ -896,7 +928,7 @@ def _register_websocket(hass: HomeAssistant, domain: str) -> None:
 
     @websocket_command(
         {
-            vol.Required("type"): f"{domain}/catalog/subscribe",
+            vol.Required("type"): f"{prefix}/catalog/subscribe",
             vol.Optional("section"): str,
         }
     )
@@ -928,9 +960,11 @@ def _register_websocket(hass: HomeAssistant, domain: str) -> None:
     async_register_command(hass, ws_subscribe)
 
 
-def _register_maintenance_command(hass: HomeAssistant, domain: str) -> None:
-    """Register `<domain>/catalog/maintenance`, for a domain reading equipment."""
-    key = f"websocket_maintenance_{domain}"
+def _register_maintenance_command(
+    hass: HomeAssistant, domain: str, prefix: str
+) -> None:
+    """Register `<prefix>/catalog/maintenance`, for a domain reading equipment."""
+    key = f"websocket_maintenance_{prefix}"
     registry = _registry(hass)
     if registry.get(key):
         return
@@ -938,7 +972,7 @@ def _register_maintenance_command(hass: HomeAssistant, domain: str) -> None:
 
     @websocket_command(
         {
-            vol.Required("type"): f"{domain}/catalog/maintenance",
+            vol.Required("type"): f"{prefix}/catalog/maintenance",
             vol.Exclusive("item_id", "ref"): str,
             vol.Exclusive("category_id", "ref"): str,
         }
@@ -975,7 +1009,7 @@ def catalog_entities(
     """Entities of the catalog for a platform, only for the hosting entry.
 
     One update entity per section the entry hosts; one automatic update switch
-    for the domain, with the first section.
+    and one "update now" button for the domain, with the first section.
     """
     hosted = [
         updater
@@ -984,8 +1018,12 @@ def catalog_entities(
     ]
     if platform == "update":
         return [CatalogUpdateEntity(updater) for updater in hosted]
-    if platform == "switch" and hosted and hosted[0] is get_updater(hass, domain):
+    if not hosted or hosted[0] is not get_updater(hass, domain):
+        return []
+    if platform == "switch":
         return [CatalogAutoUpdateSwitch(hosted[0])]
+    if platform == "button":
+        return [CatalogUpdateNowButton(hosted[0])]
     return []
 
 
@@ -1007,7 +1045,7 @@ class _CatalogEntity(Entity):
             name=self._device_name,
             manufacturer=MANUFACTURER,
             entry_type=DeviceEntryType.SERVICE,
-            configuration_url=f"https://github.com/{spec.repo}",
+            configuration_url=f"https://github.com/{spec.repository}",
         )
         self._refresh()
 
@@ -1104,3 +1142,38 @@ class CatalogAutoUpdateSwitch(_CatalogEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn automatic installs off."""
         await self._updater.async_set_auto_update(False)
+
+
+class CatalogUpdateNowButton(_CatalogEntity, ButtonEntity):
+    """Check every section of the domain now and install what is newer.
+
+    Works whatever the automatic update switch says: the way to take a release
+    at once without waiting for the next periodic check.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_translation_key = "catalog_update_now"
+    _attr_icon = "mdi:update"
+
+    def __init__(self, updater: CatalogUpdater) -> None:
+        """Bind to the first section of the domain."""
+        self._attr_unique_id = f"catalog_{updater.spec.section}_update_now"
+        super().__init__(updater)
+
+    async def async_press(self) -> None:
+        """Check, then install the sections with a newer compatible release.
+
+        Raises HomeAssistantError when the check fails (offline, GitHub down)
+        or when a release cannot be installed (too new, broken download).
+        """
+        domain = self._updater.spec.domain
+        for updater in get_updaters(self.hass, domain):
+            await updater.async_check()
+            if updater.last_error is not None:
+                raise HomeAssistantError(
+                    translation_domain=domain,
+                    translation_key="catalog_check_failed",
+                    translation_placeholders={"error": updater.last_error},
+                )
+            if updater.update_available:
+                await updater.async_install()

@@ -1,0 +1,129 @@
+{
+  "brand": "Colombo",
+  "name": "Marine Iodine Test",
+  "tests": [
+    {
+      "parameter": "i",
+      "unit": "ppb",
+      "method": "direct",
+      "reaction_time_s": 1200,
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "chart": {
+        "view": "top",
+        "card": {
+          "width_mm": 85,
+          "height_mm": 100
+        },
+        "swatches": [
+          {
+            "value": 0,
+            "areas": [
+              {
+                "x": 0.227,
+                "y": 0.157,
+                "w": 0.16,
+                "h": 0.07
+              },
+              {
+                "x": 0.774,
+                "y": 0.157,
+                "w": 0.16,
+                "h": 0.07
+              }
+            ]
+          },
+          {
+            "value": 20,
+            "areas": [
+              {
+                "x": 0.227,
+                "y": 0.309,
+                "w": 0.16,
+                "h": 0.07
+              },
+              {
+                "x": 0.774,
+                "y": 0.309,
+                "w": 0.16,
+                "h": 0.07
+              }
+            ]
+          },
+          {
+            "value": 40,
+            "areas": [
+              {
+                "x": 0.227,
+                "y": 0.454,
+                "w": 0.16,
+                "h": 0.07
+              },
+              {
+                "x": 0.774,
+                "y": 0.454,
+                "w": 0.16,
+                "h": 0.07
+              }
+            ]
+          },
+          {
+            "value": 60,
+            "areas": [
+              {
+                "x": 0.227,
+                "y": 0.599,
+                "w": 0.16,
+                "h": 0.07
+              },
+              {
+                "x": 0.774,
+                "y": 0.599,
+                "w": 0.16,
+                "h": 0.07
+              }
+            ]
+          },
+          {
+            "value": 80,
+            "areas": [
+              {
+                "x": 0.227,
+                "y": 0.749,
+                "w": 0.16,
+                "h": 0.07
+              },
+              {
+                "x": 0.774,
+                "y": 0.749,
+                "w": 0.16,
+                "h": 0.07
+              }
+            ]
+          },
+          {
+            "value": 100,
+            "areas": [
+              {
+                "x": 0.227,
+                "y": 0.893,
+                "w": 0.16,
+                "h": 0.07
+              },
+              {
+                "x": 0.774,
+                "y": 0.893,
+                "w": 0.16,
+                "h": 0.07
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "verified": false,
+  "source": "Swatch values printed on the colour card; swatch positions measured on a photo of the card, approximate (a reader lets the user adjust them)"
+}

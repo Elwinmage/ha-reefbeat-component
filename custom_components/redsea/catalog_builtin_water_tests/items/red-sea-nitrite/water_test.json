@@ -1,0 +1,92 @@
+{
+  "brand": "Red Sea",
+  "name": "Nitrite Test Kit",
+  "tests": [
+    {
+      "parameter": "no2",
+      "unit": "ppm",
+      "method": "direct",
+      "range": {
+        "min": 0,
+        "max": 1
+      },
+      "chart": {
+        "view": "top",
+        "card": {
+          "width_mm": 110,
+          "height_mm": 75
+        },
+        "swatches": [
+          {
+            "value": 0,
+            "areas": [
+              {
+                "x": 0.24,
+                "y": 0.253,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 0.05,
+            "areas": [
+              {
+                "x": 0.214,
+                "y": 0.609,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 0.1,
+            "areas": [
+              {
+                "x": 0.445,
+                "y": 0.768,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 0.2,
+            "areas": [
+              {
+                "x": 0.499,
+                "y": 0.349,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 0.5,
+            "areas": [
+              {
+                "x": 0.806,
+                "y": 0.378,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          },
+          {
+            "value": 1,
+            "areas": [
+              {
+                "x": 0.792,
+                "y": 0.659,
+                "w": 0.045,
+                "h": 0.055
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "verified": false,
+  "source": "Swatch values printed on the colour card; swatch positions measured on a photo of the card, approximate (a reader lets the user adjust them)"
+}
