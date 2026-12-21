@@ -21,6 +21,9 @@ repos:
           - colorama>=0.4.6
           - pyright>=1.1.414
           - pytest-homeassistant-custom-component>=0.13.368
+          # habluetooth 10 dropped util.recover_adapter, still patched by the
+          # pytest-homeassistant-custom-component plugin: drop once it follows
+          - "habluetooth<10"
           - jsonpath-ng>=1.9.0
           - requests>=2.34.2
           - pytest>=9.0.3
@@ -87,6 +90,9 @@ repos:
           - pyright>=1.1.414
           # Provide Home Assistant modules/types in the hook env.
           - pytest-homeassistant-custom-component>=0.13.368
+          # habluetooth 10 dropped util.recover_adapter, still patched by the
+          # pytest-homeassistant-custom-component plugin: drop once it follows
+          - "habluetooth<10"
           # Runtime dependency declared in manifest.json
           - jsonpath-ng>=1.9.0
           # Used by auto_detect.py
@@ -107,6 +113,9 @@ repos:
           - pytest-asyncio>=1.4.0
           - pytest-cov>=7.1.0
           - pytest-homeassistant-custom-component>=0.13.368
+          # habluetooth 10 dropped util.recover_adapter, still patched by the
+          # pytest-homeassistant-custom-component plugin: drop once it follows
+          - "habluetooth<10"
           # Runtime dependency declared in manifest.json
           - jsonpath-ng>=1.9.0
 
