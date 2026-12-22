@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Reagente utilizado"
+      },
+      "regulation_reagent_left": {
+        "name": "Restante na seringa de 1 mL"
       }
     },
     "select": {

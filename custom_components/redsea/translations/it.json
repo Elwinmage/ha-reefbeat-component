@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Reagente utilizzato"
+      },
+      "regulation_reagent_left": {
+        "name": "Residuo nella siringa da 1 mL"
       }
     },
     "select": {

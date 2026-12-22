@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Reactivo utilizado"
+      },
+      "regulation_reagent_left": {
+        "name": "Restante en la jeringa de 1 mL"
       }
     },
     "select": {

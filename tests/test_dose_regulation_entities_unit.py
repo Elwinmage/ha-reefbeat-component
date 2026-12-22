@@ -52,7 +52,7 @@ async def _entities(
 async def test_builder(hass: HomeAssistant) -> None:
     assert E.regulation_entities(object(), "sensor") == []
     found, _, _ = await _entities(hass)
-    assert len(found) == 4 + 12 + 3 + 7 + 1
+    assert len(found) == 4 + 13 + 3 + 7 + 1
     assert E._head_entities(FakeDoser(), 1, "light") == []
     status = found["regulation_status"]
     assert status.unique_id == "SER_regulation_status_head_1"
@@ -530,6 +530,34 @@ async def test_test_kit_entities(hass: HomeAssistant) -> None:
     assert kit.options[0] == "manual" and len(kit.options) == 4
 
 
+async def test_reagent_left_in_the_syringe(hass: HomeAssistant) -> None:
+    found, regulator, _doser = await _entities(hass)
+    kit = found["regulation_test_kit"]
+    used = found["regulation_reagent"]
+    left = found["regulation_reagent_left"]
+    # Typed in by hand: no syringe
+    assert left.available is False
+    assert left.native_min_value == 0.0 and left.native_max_value == 1.0
+    await kit.async_select_option("Red Sea Reef Foundation Pro Alkalinity Test")
+    assert left.available is True
+    assert left.native_unit_of_measurement == "mL"
+    # Nothing used yet: the syringe is full
+    assert left.native_value == 1.0
+    await left.async_set_native_value(0.35)
+    # 0.35 mL left: 0.65 mL used x 14 = 9.1 dKH
+    assert left.native_value == 0.35 and used.native_value == 0.65
+    assert regulator.head_state(1).settings.measurement == 9.1
+    # And the other way round
+    await used.async_set_native_value(0.44)
+    assert left.native_value == 0.56
+    # A table covering 0.3 to 0.7 mL used: 0.3 to 0.7 mL left
+    await found["regulation_parameter"].async_select_option("k")
+    regulator.head_state(1).settings.set("test_kit", "colombo-marine-k")
+    assert (left.native_min_value, left.native_max_value) == (0.3, 0.7)
+    await left.async_set_native_value(0.4)
+    assert regulator.head_state(1).settings.measurement == 350
+
+
 async def test_test_kit_entities_follow_the_catalog(hass: HomeAssistant) -> None:
     found, regulator, _doser = await _entities(hass)
     kit = found["regulation_test_kit"]
@@ -566,6 +594,8 @@ async def test_test_kit_entities_follow_the_catalog(hass: HomeAssistant) -> None
     await kit.async_select_option("Acme KH drops")
     assert reagent.native_unit_of_measurement == "drops"
     assert reagent.native_max_value == 20
+    # No syringe to read
+    assert found["regulation_reagent_left"].available is False
     await reagent.async_set_native_value(8)
     assert found["regulation_measurement"].native_value == 8.0
     # The parameter select follows the catalog too

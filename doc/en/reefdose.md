@@ -116,7 +116,9 @@ from the head.
 **Water tests**: instead of typing the result, pick the test in **Test kit** and
 enter the amount of reagent used in **Reagent used** (mL or drops, as the test
 counts): the result is computed with the table of the test and shown in **Test
-result**. The tests, and the parameters you can regulate, come from the
+result**. If you would rather read what remains than work out what you pushed,
+fill **Left in the 1 mL syringe** instead: 0.35 mL left is 0.65 mL used. The two
+numbers follow each other. The tests, and the parameters you can regulate, come from the
 [reeftech-catalog](https://github.com/Elwinmage/reeftech-catalog) (`water_tests`
 and `parameters` sections), so a new test is a catalog release. A test marked ⚠
 has a table that was not checked against its manual: it works, check the result.

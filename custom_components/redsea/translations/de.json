@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Verbrauchtes Reagenz"
+      },
+      "regulation_reagent_left": {
+        "name": "Rest in der 1-mL-Spritze"
       }
     },
     "select": {

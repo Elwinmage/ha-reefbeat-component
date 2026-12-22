@@ -2,6 +2,13 @@
 
 ## MODIFICATIONS
 
+### ReefDose: titration read on what is left in the syringe
+
+- New number **Left in the 1 mL syringe** on each head, next to **Reagent
+  used**: type 0.35 mL left rather than work out 0.65 mL used. Both follow each
+  other, and the result is computed as before. Unavailable for a test counted
+  in drops.
+
 ## FIXES
 
 # v3.8.0

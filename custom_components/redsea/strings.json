@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Reagent used"
+      },
+      "regulation_reagent_left": {
+        "name": "Left in the 1 mL syringe"
       }
     },
     "select": {

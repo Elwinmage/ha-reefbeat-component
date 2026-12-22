@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Zużyty odczynnik"
+      },
+      "regulation_reagent_left": {
+        "name": "Pozostało w strzykawce 1 mL"
       }
     },
     "select": {

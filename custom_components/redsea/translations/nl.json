@@ -729,6 +729,9 @@
       },
       "regulation_reagent": {
         "name": "Verbruikt reagens"
+      },
+      "regulation_reagent_left": {
+        "name": "Rest in de spuit van 1 mL"
       }
     },
     "select": {

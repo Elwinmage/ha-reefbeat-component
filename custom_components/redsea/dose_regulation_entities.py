@@ -7,6 +7,7 @@ Per head, on the head's device:
 - select  brine_salinity_source      salinity sensor of the brine mode
 - select  regulation_test_kit        water test (catalog) the result is read with
 - number  regulation_reagent         reagent used by the test (mL or drops)
+- number  regulation_reagent_left    the same, read as what is left in the syringe
 - number  regulation_target ... salinity_check_tolerance (settings)
 - number  regulation_measurement     test result to record
 - button  regulation_record          record the test result
@@ -72,6 +73,8 @@ from .dose_regulation import (
 
 # Value of the source select when no sensor is chosen
 NO_SOURCE = "none"
+# Syringe of the titration kits (mL)
+SYRINGE_ML = 1.0
 # Measurements and dose changes listed in the attributes (card chart)
 HISTORY_SHOWN = 60
 
@@ -356,6 +359,43 @@ class ReagentNumber(RegulationNumber):
         return (
             test.amounts()[1] if test is not None else SETTING_BOUNDS["reagent_ml"][1]
         )
+
+
+class ReagentLeftNumber(ReagentNumber):
+    """The same reading, seen from the other side: what is left in the 1 mL
+    syringe once the colour has changed, as its graduations show it. Nothing of
+    its own is stored: it writes the reagent used, so both numbers always agree.
+
+    Unavailable for a test counted in drops, or using more than one syringe.
+    """
+
+    @property
+    def available(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
+        test = self._test()
+        return (
+            super().available
+            and test is not None
+            and test.amount_unit == "ml"
+            and test.amounts()[1] <= SYRINGE_ML
+        )
+
+    @property
+    def native_min_value(self) -> float:  # pyright: ignore[reportIncompatibleVariableOverride]
+        return max(0.0, round(SYRINGE_ML - super().native_max_value, 3))
+
+    @property
+    def native_max_value(self) -> float:  # pyright: ignore[reportIncompatibleVariableOverride]
+        test = self._test()
+        low = test.amounts()[0] if test is not None else 0.0
+        return round(SYRINGE_ML - low, 3)
+
+    @property
+    def native_value(self) -> float:  # pyright: ignore[reportIncompatibleVariableOverride]
+        # Rounded: 1 - 0.65 is 0.35, not 0.35000000000000003
+        return round(SYRINGE_ML - super().native_value, 3)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await super().async_set_native_value(round(SYRINGE_ML - value, 3))
 
 
 class MeasurementNumber(ParameterNumber):
@@ -697,6 +737,15 @@ def _head_entities(device: Any, head: int, platform: str) -> list[Any]:
                 0.01,
                 UnitOfVolume.MILLILITERS,
                 "mdi:eyedropper-variant",
+            ),
+            ReagentLeftNumber(
+                device,
+                head,
+                "regulation_reagent_left",
+                "reagent_ml",
+                0.01,
+                UnitOfVolume.MILLILITERS,
+                "mdi:needle",
             ),
         ],
         "button": lambda: [

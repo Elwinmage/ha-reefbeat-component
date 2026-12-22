@@ -728,6 +728,9 @@
       },
       "regulation_reagent": {
         "name": "Réactif utilisé"
+      },
+      "regulation_reagent_left": {
+        "name": "Reste dans la seringue de 1 mL"
       }
     },
     "select": {
