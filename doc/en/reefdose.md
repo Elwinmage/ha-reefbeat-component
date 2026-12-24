@@ -85,10 +85,17 @@ Nothing reaches the doser until you apply it.
 4. When **Regulation status** reads *New dose proposed*, look at **Proposed daily
    dose** and press **Apply proposed dose** or **Dismiss proposed dose**.
 
-The proposal is what the tank consumes plus a correction: the gap to the target
-spread over **Correction spread** days, nothing inside **Regulation tolerance**.
-It moves at most **Max dose change** (20 % by default) from the current dose.
-When the dose computed is within 5 % of the current one, the current dose is
+The proposal starts from the trend of your tests: what the parameter gains or
+loses per day at the current dose, the latest tests counting most. That trend is
+extended to the next test (your usual time between two tests, 10 days at most, at
+least **Correction spread**). If the value is still within **Regulation
+tolerance** of the target by then, the current dose is kept; otherwise the dose
+is changed to head back to the target, even if the value is still in range today.
+Only a part of the computed change is proposed (65 %), as the potency of the
+label and the water volume are approximations: the next test tells what is left
+to do. The change stays small when the parameter is only just leaving its range,
+and reaches **Max dose change** (20 % by default) only when it is well out of it.
+When the dose computed is within 2 % of the current one, the current dose is
 proposed again and the status reads *Current dose confirmed*: applying it sends
 nothing to the doser (it is logged as confirmed). A test too far from what was
 expected gives *Retest suggested* instead of a proposal.

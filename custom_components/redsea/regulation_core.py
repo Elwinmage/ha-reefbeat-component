@@ -2,7 +2,7 @@
 
 From the test results of a parameter and the volumes really dosed between
 them, estimate what the tank consumes, check a new result against what the
-history predicts, and propose a daily dose. Also: reading the tests of a
+history predicts, and propose a daily dose from where the parameter is heading. Also: reading the tests of a
 reeftank chemistry sensor (the canonical home of a test) and what to change
 in a series to follow it, and the dose advice a doser gives reeftank for a
 test it just recorded.
@@ -22,18 +22,29 @@ from collections.abc import Callable, Container, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
+from statistics import median_low
 from typing import Any, Final, cast
 
 # Measurements used to estimate the consumption (most recent intervals)
 CONSUMPTION_INTERVALS: Final[int] = 5
 # Weight of an interval relative to the next, more recent, one
-RECENCY_DECAY: Final[float] = 0.7
+RECENCY_DECAY: Final[float] = 0.5
 # A measurement this many tolerances away from the prediction is suspect
 SUSPECT_FACTOR: Final[float] = 3.0
 # Shortest interval between two measurements used for an estimate (days)
 MIN_INTERVAL_DAYS: Final[float] = 0.5
 # A proposal this close (relative) to the current dose is not worth applying
-PROPOSAL_DEADBAND: Final[float] = 0.05
+PROPOSAL_DEADBAND: Final[float] = 0.02
+# Part of the computed change really proposed: the potency of the label and the
+# water volume are approximations, the next test tells what is left to do
+CHANGE_DAMPING: Final[float] = 0.65
+# The whole max change is allowed once the parameter is heading this many
+# tolerances out of its range; closer, a share of it
+FULL_CHANGE_TOLERANCES: Final[float] = 2.0
+# Share of the max change allowed as soon as it is heading out of its range
+MIN_CHANGE_SHARE: Final[float] = 0.25
+# Longest time ahead the trend is extended to (days), when tests are rare
+MAX_HORIZON_DAYS: Final[float] = 10.0
 # Where a result recorded in reeftank comes from, in a series
 REEFTANK_SOURCE: Final[str] = "reeftank"
 # hass.data key the dosing integrations register their advisor under, for
@@ -225,6 +236,18 @@ def estimate_consumption(
     return weighted / weights
 
 
+def usual_interval(measurements: list[Measurement]) -> float | None:
+    """Usual time between two tests (days): the median of the last intervals.
+
+    A dose stays set until the next test: that is how long it acts. None
+    without a usable interval.
+    """
+    usable = sorted(m.at for m in measurements if not m.suspect)
+    gaps = [(b - a).total_seconds() / 86400.0 for a, b in pairwise(usable)]
+    gaps = [gap for gap in gaps if gap >= MIN_INTERVAL_DAYS]
+    return median_low(gaps[-CONSUMPTION_INTERVALS:]) if gaps else None
+
+
 def is_suspect(
     previous: Measurement,
     value: float,
@@ -308,34 +331,51 @@ def propose_dose(
     at: datetime,
     max_dose: float,
     step: float = 0.1,
+    test_days: float | None = None,
 ) -> Proposal:
-    """New daily dose: what the tank consumes, plus a correction.
+    """New daily dose, from where the parameter is heading.
 
-    - maintenance: the dose matching the consumption; without an estimate
-      yet, the current dose is assumed to hold the parameter;
-    - correction: the gap to the target spread over ``correction_days``,
-      capped to ``max_rate`` per day, nothing inside the tolerance;
-    - the new dose moves at most ``max_change_pct`` from the current one
-      (when there is one), stays within ``max_dose`` and is rounded to the
-      ``step`` the doser takes (0.1 mL, or whole mL).
+    - drift: what the parameter does per day at the current dose. With a dose
+      that did not change it is the slope of the tests, whatever the potency;
+      without an estimate yet, the current dose is assumed to hold it;
+    - it is extended to the next test (``test_days``, the usual time between
+      two tests, at least ``correction_days``): still within the tolerance of
+      the target then, the current dose is kept;
+    - otherwise the dose is changed to reach the target by then, at most
+      ``max_rate`` per day. Only a part of that change is proposed
+      (``CHANGE_DAMPING``), within ``max_change_pct`` of the current dose when
+      the parameter is heading far out of its range, a share of it when it is
+      only just leaving it: in a large tank one mL changes so little that the
+      noise of a test is worth many mL;
+    - without a current dose, there is nothing to change: the whole computed
+      dose is proposed;
+    - the dose stays within ``max_dose`` and is rounded to the ``step`` the
+      doser takes (0.1 mL, or whole mL).
     """
     if consumption is None:
         maintenance = current_dose
+        drift = 0.0
     else:
         maintenance = max(consumption, 0.0) / effect
-    error = target - measured
-    rate = 0.0
-    if abs(error) > tolerance:
-        rate = error / correction_days
-        rate = max(-max_rate, min(max_rate, rate))
+        drift = current_dose * effect - consumption
+    horizon = max(correction_days, min(test_days or 0.0, MAX_HORIZON_DAYS))
+    excess = abs(target - (measured + drift * horizon)) - tolerance
+    rate = change = 0.0
+    # Not on the edge of the range by float noise
+    if excess > 1e-9:
+        rate = max(-max_rate, min(max_rate, (target - measured) / horizon))
+        change = (rate - drift) / effect
     correction = rate / effect
-    dose = max(maintenance + correction, 0.0)
     limited = False
-    if current_dose > 0:
+    if current_dose > 0 and change:
+        change *= CHANGE_DAMPING
         span = current_dose * max_change_pct / 100.0
-        bounded = max(current_dose - span, min(current_dose + span, dose))
-        limited = not math.isclose(bounded, dose)
-        dose = bounded
+        full = FULL_CHANGE_TOLERANCES * tolerance
+        share = min(excess / full, 1.0) if full > 0 else 1.0
+        share = MIN_CHANGE_SHARE + (1.0 - MIN_CHANGE_SHARE) * share
+        limited = share >= 1.0 and abs(change) > span
+        change = max(-span * share, min(span * share, change))
+    dose = max(current_dose + change, 0.0)
     dose = round_to_step(min(dose, max_dose), step)
     return Proposal(
         dose=dose,

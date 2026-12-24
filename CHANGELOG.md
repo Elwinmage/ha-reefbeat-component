@@ -9,6 +9,20 @@
   other, and the result is computed as before. Unavailable for a test counted
   in drops.
 
+### ReefDose: assisted doses follow the trend
+
+- The proposed dose starts from the current one and the trend of the tests,
+  extended to the next test. In range and staying there: the dose is kept. Still
+  in range but on the way out: a small change is proposed now.
+- The potency of the supplement weighs less: 65 % of the computed change is
+  proposed, and the max change is only reached when the parameter is well out of
+  its range. In a large tank, the noise of a test was worth many mL.
+- The correction was computed over **Correction spread** (3 days) while the dose
+  stays until the next test, hence overshoots: it is now spread over your usual
+  time between two tests (10 days at most).
+- Latest tests weigh more in the consumption; the current dose is confirmed
+  within 2 % (5 % before).
+
 ## FIXES
 
 # v3.8.0

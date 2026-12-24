@@ -66,12 +66,83 @@ def test_propose_dose_steps() -> None:
 
 
 def test_confirmation_keeps_the_current_dose() -> None:
-    computed = _propose(consumption=2.05)
+    computed = _propose(consumption=2.01)
     assert not C.proposal_worth_it(computed)
     confirmed = C.confirmation(computed)
     assert confirmed.confirmed and confirmed.dose == computed.current
     again = C.Proposal.from_dict(confirmed.as_dict())
     assert again is not None and again.confirmed
+
+
+def _from_tests(
+    values: list[tuple[float, float]], dose: float, **kwargs: float
+) -> C.Proposal:
+    """The dose proposed after tests made at a constant dose."""
+    effect = kwargs["effect"]
+    tests = [_m(days, value) for days, value in values]
+
+    def dosed(start: datetime, end: datetime) -> float:
+        return dose * (end - start).total_seconds() / 86400.0
+
+    return _propose(
+        measured=values[-1][1],
+        current_dose=dose,
+        consumption=C.estimate_consumption(tests, dosed, effect),
+        test_days=C.usual_interval(tests),
+        **kwargs,
+    )
+
+
+# 1 mL of a label in 800 L: 1 ppm of Mg, 2 ppm of Ca per mL in 100 L
+MG = {"target": 1320.0, "tolerance": 30.0, "max_rate": 50.0, "effect": 0.125}
+CA = {"target": 437.5, "tolerance": 12.5, "max_rate": 20.0, "effect": 0.25}
+
+
+def test_stable_in_range_keeps_the_dose() -> None:
+    """In a large tank a few ppm of test noise are worth many mL: a stable
+    value in its range does not move the dose, whatever the potency."""
+    stable = [(0.0, 1300.0), (7.0, 1303.0), (14.0, 1303.0), (21.0, 1300.0)]
+    for effect in (0.02, 0.125, 1.0):
+        assert _from_tests(stable, 15.0, **{**MG, "effect": effect}).dose == 15.0
+    # Just under the range: a small step, not the whole max change
+    below = _from_tests(stable, 15.0, **{**MG, "target": 1340.0})
+    assert 15.3 <= below.dose <= 16.5 and not below.limited
+
+
+def test_trend_leaving_the_range_moves_the_dose() -> None:
+    """Still in range (425-450), but not at the next test: acted on now."""
+    dropped = [(0.0, 448.0), (7.0, 450.0), (14.0, 450.0), (21.0, 430.0)]
+    sliding = [(0.0, 450.0), (7.0, 445.0), (14.0, 438.0), (21.0, 430.0)]
+    for values in (dropped, sliding):
+        for dose in (30.0, 60.0, 120.0):
+            proposal = _from_tests(values, dose, **CA)
+            assert C.proposal_worth_it(proposal)
+            assert dose < proposal.dose <= dose * 1.12
+    # The other way round
+    rising = [(0.0, 425.0), (7.0, 430.0), (14.0, 437.0), (21.0, 445.0)]
+    assert _from_tests(rising, 60.0, **CA).dose < 60.0
+    # Out of range but coming back by the next test: left alone
+    back = [(0.0, 400.0), (7.0, 410.0), (14.0, 420.0)]
+    assert _from_tests(back, 60.0, **CA).dose == 60.0
+
+
+def test_change_grows_with_the_distance() -> None:
+    far = _propose(measured=6.0)
+    assert far.dose == 23.2 and not far.limited
+    assert _propose(measured=6.0, max_change_pct=10.0).limited
+    # On the edge of the range, float noise aside: in range
+    assert _propose(target=8.5, measured=8.3).dose == 20.0
+    # Without a tolerance, the whole max change
+    assert _propose(measured=7.9, tolerance=0.0, effect=0.001).dose == 24.0
+
+
+def test_usual_interval() -> None:
+    assert C.usual_interval([_m(0, 8.0)]) is None
+    # Same day retest left out, an unusual gap too
+    tests = [_m(0, 8.0), _m(7, 8.0), _m(7.1, 8.0), _m(14.1, 8.0), _m(44.1, 8.0)]
+    assert C.usual_interval(tests) == pytest.approx(7.0)
+    # Rare tests: the trend is not extended for ever
+    assert _propose(measured=7.0, test_days=60.0).correction == pytest.approx(1.0)
 
 
 def test_reeftank_linked() -> None:

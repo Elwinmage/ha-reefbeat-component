@@ -197,7 +197,7 @@ async def test_sensors_assisted(hass: HomeAssistant) -> None:
     regulator.head_state(1).daily = {"2026-09-30": 20.0}
     await regulator.async_record(1, 8.0)
     proposed = found["regulation_proposed_dose"]
-    assert proposed.native_value == pytest.approx(21.3)
+    assert proposed.native_value == pytest.approx(20.9)
     assert proposed.native_unit_of_measurement == "mL"
     attrs = proposed.extra_state_attributes
     assert attrs["current_dose"] == 20.0 and "dose" not in attrs

@@ -304,11 +304,11 @@ def test_consumption_weights_and_skips() -> None:
     # A suspect measurement is left out
     values = [_m(0, 8.0), _m(7, 3.0, suspect=True), _m(14, 7.3 - 0.7)]
     assert R.estimate_consumption(values, _dosed_20, 0.1) == pytest.approx(2.1)
-    # Recent intervals weigh more: 2.0 then 2.2 dKH/day, weights 4.9 and 7
-    # -> (2.0 * 4.9 + 2.2 * 7) / 11.9 = 2.1176
+    # Recent intervals weigh more: 2.0 then 2.2 dKH/day, weights 3.5 and 7
+    # -> (2.0 * 3.5 + 2.2 * 7) / 10.5 = 2.1333
     values = [_m(0, 8.0), _m(7, 8.0 + 14.0 - 2.0 * 7), _m(14, 8.0 + 14.0 - 2.2 * 7)]
     result = R.estimate_consumption(values, _dosed_20, 0.1)
-    assert result == pytest.approx(2.1176, abs=1e-4)
+    assert result == pytest.approx(2.1333, abs=1e-4)
 
 
 def test_is_suspect() -> None:
@@ -332,14 +332,18 @@ def _assisted(**changes: Any) -> R.HeadSettings:
 
 def test_proposal_worked_example() -> None:
     # Maintenance 2.1 / 0.1 = 21 mL; gap 1.1 dKH over 3 days = 0.367/day
-    # = 3.67 mL; 24.67 mL capped at +20 % of 20 mL = 24 mL
+    # = 3.67 mL; 65 % of the 4.67 mL missing: 23.0 mL
     proposal = R.compute_proposal(_assisted(), 7.3, 20.0, 2.1, 0.1, T0)
     assert proposal.maintenance == pytest.approx(21.0)
     assert proposal.correction == pytest.approx(3.67, abs=0.01)
-    assert proposal.dose == 24.0 and proposal.limited
-    # Without the cap: 24.7
-    proposal = R.compute_proposal(_assisted(max_change_pct=50), 7.3, 20.0, 2.1, 0.1, T0)
-    assert proposal.dose == 24.7 and not proposal.limited
+    assert proposal.dose == 23.0 and not proposal.limited
+    # Capped at +10 %
+    proposal = R.compute_proposal(_assisted(max_change_pct=10), 7.3, 20.0, 2.1, 0.1, T0)
+    assert proposal.dose == 22.0 and proposal.limited
+    # Tested once a week, the dose acts for 7 days: 0.157 dKH/day are enough
+    proposal = R.compute_proposal(_assisted(), 7.3, 20.0, 2.1, 0.1, T0, 7.0)
+    assert proposal.correction == pytest.approx(1.57, abs=0.01)
+    assert proposal.dose == 21.7
 
 
 def test_trace_elements_in_mg_per_litre() -> None:
@@ -350,10 +354,12 @@ def test_trace_elements_in_mg_per_litre() -> None:
     assert (settings.target, settings.tolerance) == (0.06, 0.01)
     assert R.PARAMETERS["i"].unit == "ppm" and R.PARAMETERS["i"].step == 0.001
     # 1 mL raises 0.004 mg/L here; 0.03 below target: 0.01 a day at most,
-    # 2.5 mL more than the 3 mL holding it, capped at +20 %
+    # 2.5 mL more than the 3 mL holding it; +20 % at most, all of it from two
+    # tolerances out of range
     proposal = R.compute_proposal(settings, 0.03, 3.0, None, 0.004, T0)
     assert proposal.correction == pytest.approx(2.5)
-    assert proposal.dose == 3.6 and proposal.limited
+    assert proposal.dose == 3.6
+    assert R.compute_proposal(settings, 0.02, 3.0, None, 0.004, T0).limited
     settings.set("parameter", "fe")
     assert (settings.target, settings.tolerance) == (0.005, 0.002)
     options = catalog_tables.parameter_options()
@@ -364,9 +370,9 @@ def test_trace_elements_in_mg_per_litre() -> None:
 
 def test_proposal_cases() -> None:
     settings = _assisted()
-    # No consumption yet: the current dose holds, plus the correction
+    # No consumption yet: the current dose holds, plus a part of the correction
     first = R.compute_proposal(settings, 8.0, 20.0, None, 0.1, T0)
-    assert first.maintenance == 20.0 and first.dose == pytest.approx(21.3)
+    assert first.maintenance == 20.0 and first.dose == pytest.approx(20.9)
     # Inside the tolerance: no correction
     steady = R.compute_proposal(settings, 8.3, 20.0, 2.0, 0.1, T0)
     assert steady.correction == 0 and steady.dose == 20.0
@@ -637,7 +643,7 @@ async def test_assisted_flow(hass: HomeAssistant) -> None:
     state = regulator.head_state(1)
     assert result == {"recorded": True, "suspect": False}
     assert state.status == "proposal" and state.proposal is not None
-    assert state.proposal.dose == pytest.approx(21.3)
+    assert state.proposal.dose == pytest.approx(20.9)
     assert doser.my_api.fetched[-1] == R.DAILY_LOG
 
     await regulator.async_dismiss(1)
@@ -648,17 +654,18 @@ async def test_assisted_flow(hass: HomeAssistant) -> None:
     await regulator.async_dismiss(1)
     assert len(state.history) == 1
 
-    # A week later: consumption 2.1 dKH/day, dose 24 mL (capped +20 %)
+    # A week later: consumption 2.1 dKH/day, 1.1 dKH to regain by the next
+    # test, a week ahead: 65 % of the 2.57 mL missing
     clock.advance(days=7)
     await regulator.async_record(1, 7.3)
-    assert state.proposal is not None and state.proposal.dose == 24.0
+    assert state.proposal is not None and state.proposal.dose == 21.7
     assert state.details["last_proposal"]["consumption"] == pytest.approx(2.1)
-    assert await regulator.async_apply(1) == 24.0
-    assert doser.data[DD(1)] == 24 and doser.pushed == [1] and doser.refreshes == 1
+    assert await regulator.async_apply(1) == 21.7
+    assert doser.data[DD(1)] == 21.7 and doser.pushed == [1] and doser.refreshes == 1
     assert state.history[-1] == {
         "at": clock().isoformat(),
         "from": 20.0,
-        "to": 24.0,
+        "to": 21.7,
         "action": "applied",
     }
     assert state.status == "in_range"

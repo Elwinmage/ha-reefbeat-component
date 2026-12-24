@@ -100,6 +100,7 @@ from .regulation_core import (  # noqa: F401 - part of this module's API
     reeftank_factor,
     reeftank_linked,
     split_advice_id,
+    usual_interval,
 )
 from .regulation_core import as_dict as _as_dict
 from .regulation_core import as_list as _as_list
@@ -508,6 +509,7 @@ def compute_proposal(
     consumption: float | None,
     effect: float,
     at: datetime,
+    test_days: float | None = None,
 ) -> Proposal:
     """New daily dose of a head (see regulation_core.propose_dose)."""
     return propose_dose(
@@ -522,6 +524,7 @@ def compute_proposal(
         effect=effect,
         at=at,
         max_dose=MAX_DAILY_DOSE_ML,
+        test_days=test_days,
     )
 
 
@@ -1590,6 +1593,7 @@ class DoseRegulator:
             consumption,
             effect,
             self.now(),
+            usual_interval(same),
         )
         state.proposal = (
             proposal if proposal_worth_it(proposal) else confirmation(proposal)
